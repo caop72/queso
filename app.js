@@ -1,14 +1,41 @@
 const CONFIG = {
   API_URL: "https://script.google.com/macros/s/AKfycbxjVyma7PX1WTBxufZ2b1k4Lia2bKkOQpR4z2tkpESXSWp9AbL-_qBg689uJLSdZ0Oz/exec",
-  STORAGE_KEY: "queso_guarico_state_v1",
+  STORAGE_KEY: "queso_guarico_state_v2",
   MEDIDOR_ID: "USR-0002-861",
-  MEDIDOR_PIN: "1234"
+  MEDIDOR_PIN: "1234",
+  TASA_DEFECTO: 48.5
 };
 
+const DEFAULT_UNIDADES = ["paño", "pieza", "bandeja", "cesta", "kg", "unidad"];
+
 const DEFAULT_PRODUCTS = [
-  { id: "prod-duro", nombre: "Queso Duro", modalidad: "peso_variable", precioRef: 0 },
-  { id: "prod-arepero", nombre: "Queso Arepero", modalidad: "unidad_estandar", precioRef: 0 },
-  { id: "prod-mozzarella", nombre: "Queso Mozzarella", modalidad: "unidad_estandar", precioRef: 0 }
+  {
+    id: "prod-duro",
+    nombre: "Queso Duro",
+    modalidad: "peso_variable",
+    unidadMedida: "paño",
+    precioCompraUsd: 3.6,
+    precioVentaUsd: 4.5,
+    tasaReferencia: CONFIG.TASA_DEFECTO
+  },
+  {
+    id: "prod-arepero",
+    nombre: "Queso Arepero",
+    modalidad: "unidad_estandar",
+    unidadMedida: "bandeja",
+    precioCompraUsd: 3.9,
+    precioVentaUsd: 4.85,
+    tasaReferencia: CONFIG.TASA_DEFECTO
+  },
+  {
+    id: "prod-mozzarella",
+    nombre: "Queso Mozzarella",
+    modalidad: "unidad_estandar",
+    unidadMedida: "cesta",
+    precioCompraUsd: 4.4,
+    precioVentaUsd: 5.4,
+    tasaReferencia: CONFIG.TASA_DEFECTO
+  }
 ];
 
 const AppState = {
@@ -17,11 +44,14 @@ const AppState = {
     id_usuario: CONFIG.MEDIDOR_ID,
     pin: CONFIG.MEDIDOR_PIN
   },
+  tasaDia: CONFIG.TASA_DEFECTO,
   gps: { lat: 8.9114, lng: -67.3589, zona: "San Juan de los Morros / Guárico", ok: false },
+  unidadesMedida: [...DEFAULT_UNIDADES],
   personas: [],
   productos: [...DEFAULT_PRODUCTS],
   compras: [],
   ventas: [],
+  mermas: [],
   gastos: [],
   reclamos: [],
   vehiculos: [],
@@ -37,8 +67,17 @@ function loadState() {
       if (!AppState.sesion || !AppState.sesion.id_usuario) {
         AppState.sesion = { id_usuario: CONFIG.MEDIDOR_ID, pin: CONFIG.MEDIDOR_PIN };
       }
+      if (!Number(AppState.tasaDia) || Number(AppState.tasaDia) <= 0) {
+        AppState.tasaDia = CONFIG.TASA_DEFECTO;
+      }
+      if (!Array.isArray(AppState.unidadesMedida) || AppState.unidadesMedida.length === 0) {
+        AppState.unidadesMedida = [...DEFAULT_UNIDADES];
+      }
       if (!Array.isArray(AppState.productos) || AppState.productos.length === 0) {
         AppState.productos = [...DEFAULT_PRODUCTS];
+      }
+      if (!Array.isArray(AppState.mermas)) {
+        AppState.mermas = [];
       }
       if (!Array.isArray(AppState.mensajes)) {
         AppState.mensajes = [];
@@ -66,12 +105,41 @@ function fmtMoney(n) {
   return val.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function fmtUSD(n) {
+  return `$${fmtMoney(n)}`;
+}
+
+function fmtBs(n) {
+  return `${fmtMoney(n)} Bs.`;
+}
+
 function uid(prefix = "id") {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 }
 
+function actualizarBadgesCapturaAuto() {
+  const fechaEl = document.getElementById("op-fecha");
+  const fechaBadge = document.getElementById("auto-fecha-badge");
+  const gpsBadge = document.getElementById("auto-gps-badge");
+  const fotoBadge = document.getElementById("auto-foto-badge");
+
+  if (fechaBadge) {
+    fechaBadge.textContent = `Fecha: ${fechaEl?.value || hoyISO()}`;
+  }
+  if (gpsBadge) {
+    gpsBadge.textContent = `GPS: ${AppState.gps.zona} (${AppState.gps.lat}, ${AppState.gps.lng})`;
+    gpsBadge.className = AppState.gps.ok ? "pill pill-ok" : "pill pill-neutral";
+  }
+  if (fotoBadge && typeof OperacionDraft !== "undefined") {
+    fotoBadge.textContent = OperacionDraft.fotoBase64 ? "Foto: Capturada ✓" : "Foto: Auto al adjuntar";
+    fotoBadge.className = OperacionDraft.fotoBase64 ? "pill pill-ok" : "pill pill-neutral";
+  }
+}
+
 function iniciarGPS() {
   const pill = document.getElementById("gps-indicator");
+  actualizarBadgesCapturaAuto();
+
   if (!navigator.geolocation) {
     if (pill) pill.textContent = "GPS: Manual/Guárico";
     return;
@@ -90,6 +158,7 @@ function iniciarGPS() {
         pill.textContent = `GPS: ${AppState.gps.zona}`;
         pill.className = "pill pill-ok";
       }
+      actualizarBadgesCapturaAuto();
       saveState();
     },
     () => {
@@ -97,6 +166,7 @@ function iniciarGPS() {
         pill.textContent = `GPS: ${AppState.gps.zona}`;
         pill.className = "pill pill-neutral";
       }
+      actualizarBadgesCapturaAuto();
     },
     { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 }
   );
@@ -207,15 +277,21 @@ async function sincronizarTodo() {
     const remoto = data.state || data.datos || {};
 
     AppState.personas = Array.isArray(remoto.personas) ? remoto.personas : [];
-    AppState.productos = Array.isArray(remoto.productos) && remoto.productos.length
-      ? remoto.productos
-      : [...DEFAULT_PRODUCTS];
+    if (Array.isArray(remoto.productos) && remoto.productos.length > 0) {
+      AppState.productos = remoto.productos;
+    } else if (!Array.isArray(AppState.productos) || AppState.productos.length === 0) {
+      AppState.productos = [...DEFAULT_PRODUCTS];
+    }
+    if (Array.isArray(remoto.unidadesMedida) && remoto.unidadesMedida.length > 0) {
+      AppState.unidadesMedida = remoto.unidadesMedida;
+    }
     AppState.compras = Array.isArray(remoto.compras) ? remoto.compras : [];
     AppState.ventas = Array.isArray(remoto.ventas) ? remoto.ventas : [];
+    AppState.mermas = Array.isArray(remoto.mermas) ? remoto.mermas : [];
     AppState.gastos = Array.isArray(remoto.gastos) ? remoto.gastos : [];
     AppState.reclamos = Array.isArray(remoto.reclamos) ? remoto.reclamos : [];
     AppState.vehiculos = Array.isArray(remoto.vehiculos) ? remoto.vehiculos : [];
-    AppState.mensajes = Array.isArray(remoto.mensajes) ? remoto.mensajes : [];
+    AppState.mensajes = Array.isArray(remoto.mensajes) ? remoto.mensajes : AppState.mensajes;
 
     saveState();
     if (typeof renderTodo === "function") renderTodo();
@@ -237,7 +313,9 @@ async function sincronizarTodo() {
 function renderTodo() {
   if (typeof renderPersonas === "function") renderPersonas();
   if (typeof renderSelectContraparteOperacion === "function") renderSelectContraparteOperacion();
+  if (typeof renderFiltroContraparteHistorial === "function") renderFiltroContraparteHistorial();
   if (typeof renderSelectsProductos === "function") renderSelectsProductos();
+  if (typeof renderCatalogoProductos === "function") renderCatalogoProductos();
   if (typeof renderOperaciones === "function") renderOperaciones();
   if (typeof renderBalanceYGastos === "function") renderBalanceYGastos();
   if (typeof renderReclamos === "function") renderReclamos();
@@ -250,7 +328,8 @@ function renderTodo() {
 
 function initNavigation() {
   const titles = {
-    operaciones: "Compras y Despacho",
+    operaciones: "Compra y Despacho",
+    productos: "Productos",
     balance: "Balance y Gastos",
     personas: "Personas y PIN",
     mapa: "Mapa y Rutas",
@@ -279,6 +358,9 @@ function initNavigation() {
       }
       if (tab === "balance" && typeof renderBalanceYGastos === "function") {
         renderBalanceYGastos();
+      }
+      if (tab === "productos" && typeof renderCatalogoProductos === "function") {
+        renderCatalogoProductos();
       }
       if (tab === "reclamos" && typeof renderGraficosReclamos === "function") {
         setTimeout(renderGraficosReclamos, 100);
@@ -343,11 +425,15 @@ document.addEventListener("DOMContentLoaded", () => {
   iniciarGPS();
 
   const opFecha = document.getElementById("op-fecha");
+  const opTasa = document.getElementById("op-tasa-dia");
+  const prodTasa = document.getElementById("prod-tasa-referencia");
   const gastoFecha = document.getElementById("gasto-fecha");
   const vehVenc = document.getElementById("veh-vencimiento");
   const vehMtto = document.getElementById("veh-mantenimiento");
 
   if (opFecha) opFecha.value = hoyISO();
+  if (opTasa) opTasa.value = String(AppState.tasaDia || CONFIG.TASA_DEFECTO);
+  if (prodTasa) prodTasa.value = String(AppState.tasaDia || CONFIG.TASA_DEFECTO);
   if (gastoFecha) gastoFecha.value = hoyISO();
   if (vehVenc) vehVenc.value = hoyISO();
   if (vehMtto) vehMtto.value = hoyISO();
