@@ -169,9 +169,15 @@ async function sincronizarTodo() {
   const pill = document.getElementById("sync-indicator");
   if (pill) pill.textContent = "Sincronizando...";
   try {
-    const res = await apiCall({ action: "syncAll", state: AppState });
-    if (res && res.state && typeof res.state === "object") {
-      Object.assign(AppState, res.state);
+    const res = await apiCall({ action: "syncAll", state: { syncPush: false } });
+    if (res && res.ok && res.state && typeof res.state === "object") {
+      if (Array.isArray(res.state.personas)) AppState.personas = res.state.personas;
+      if (Array.isArray(res.state.productos) && res.state.productos.length > 0) AppState.productos = res.state.productos;
+      if (Array.isArray(res.state.compras)) AppState.compras = res.state.compras;
+      if (Array.isArray(res.state.ventas)) AppState.ventas = res.state.ventas;
+      if (Array.isArray(res.state.gastos)) AppState.gastos = res.state.gastos;
+      if (Array.isArray(res.state.reclamos)) AppState.reclamos = res.state.reclamos;
+      if (Array.isArray(res.state.vehiculos)) AppState.vehiculos = res.state.vehiculos;
       saveState();
     }
     renderTodo();
