@@ -1,7 +1,7 @@
 const CONFIG = {
   API_URL: "https://script.google.com/macros/s/AKfycbx_REEMPLAZAR_CON_TU_URL/exec",
-  STORAGE_KEY: "mediador_queso_guarico_state_v2",
-  MEDIDOR_PIN: "2026"
+  STORAGE_KEY: "mediador_queso_guarico_state_v3",
+  MEDIDOR_PIN: "1234"
 };
 
 const DEFAULT_PRODUCTS = [
@@ -59,7 +59,6 @@ function uid(prefix = "id") {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 }
 
-// DETECCIÓN AUTOMÁTICA DE GPS Y ZONA
 function iniciarGPS() {
   const pill = document.getElementById("gps-indicator");
   if (!navigator.geolocation) {
@@ -100,7 +99,6 @@ function detectarZonaGuarico(lat, lng) {
   return "Eje Central / Guárico";
 }
 
-// CÁLCULO AUTOMÁTICO DE FRECUENCIA Y SEMÁFORO DESDE HISTORIAL REAL
 function calcularMetricasContraparte(persona) {
   const ops = [
     ...AppState.compras.filter((c) => c.contraparteId === persona.id).map((x) => x.fecha),
@@ -155,7 +153,6 @@ function calcularMetricasContraparte(persona) {
   };
 }
 
-// SINCRONIZACIÓN CON BACKEND APPS SCRIPT
 async function apiCall(payload) {
   if (!CONFIG.API_URL || CONFIG.API_URL.includes("REEMPLAZAR")) {
     return { ok: true, localOnly: true };
@@ -192,13 +189,11 @@ async function sincronizarTodo() {
 
 function renderTodo() {
   renderPersonas();
-  renderSelectsContrapartes();
+  renderSelectContraparteOperacion();
   renderSelectsProductos();
-  renderCompras();
-  renderVentas();
-  renderGastos();
+  renderOperaciones();
+  renderBalanceYGastos();
   renderReclamos();
-  renderContabilidad();
   renderVehiculos();
   renderChatSelect();
   renderMensajesChat();
@@ -206,17 +201,14 @@ function renderTodo() {
   if (typeof renderGraficosReclamos === "function") renderGraficosReclamos();
 }
 
-// NAVEGACIÓN Y BLOQUEO PIN
 function initNavigation() {
   const titles = {
-    compras: "Compras",
-    ventas: "Orden de Despacho",
-    gastos: "Gastos",
+    operaciones: "Compras y Despacho",
+    balance: "Balance y Gastos",
     personas: "Personas y PIN",
     mapa: "Mapa y Rutas",
     chat: "Chat Privado",
     reclamos: "Quejas y Reclamos",
-    contabilidad: "Contabilidad y Balance",
     vehiculos: "Vehículos y Pólizas"
   };
 
@@ -238,7 +230,7 @@ function initNavigation() {
       if (tab === "mapa" && typeof redibujarMapa === "function") {
         setTimeout(redibujarMapa, 120);
       }
-      if (tab === "contabilidad") renderContabilidad();
+      if (tab === "balance") renderBalanceYGastos();
       if (tab === "reclamos" && typeof renderGraficosReclamos === "function") {
         setTimeout(renderGraficosReclamos, 100);
       }
@@ -297,8 +289,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initNavigation();
   iniciarGPS();
 
-  document.getElementById("compra-fecha").value = hoyISO();
-  document.getElementById("venta-fecha").value = hoyISO();
+  document.getElementById("op-fecha").value = hoyISO();
   document.getElementById("gasto-fecha").value = hoyISO();
   document.getElementById("veh-vencimiento").value = hoyISO();
   document.getElementById("veh-mantenimiento").value = hoyISO();
