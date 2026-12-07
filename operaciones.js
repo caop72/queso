@@ -1,757 +1,619 @@
-/**
- * ============================================================================
- * SISTEMA DE GESTIÓN PARA MEDIADOR DE QUESO ARTESANAL (GUÁRICO)
- * ARCHIVO 4: operaciones.js (Formularios, Evidencias, OD, Chat y Bloqueos)
- * ============================================================================
- */
-
-const EstadoOperaciones = {
-  gpsCompra: { lat: '', lng: '' }
+const OperacionDraft = {
+  compraPesos: [],
+  ventaPesos: [],
+  reclamoPesos: []
 };
 
-document.addEventListener('DOMContentLoaded', () => {
-  configurarPreviewsMoneda();
-  configurarCapturaGPSCompra();
-  configurarFormularioCompra();
-  configurarFormularioMerma();
-  configurarFormularioVenta();
-  configurarFormularioGasto();
-  configurarFormularioAbono();
-  configurarFormularioSolicitud();
-  configurarFormularioReclamo();
-  configurarFormularioIncidenteVehiculo();
-  configurarFormularioUsuario();
-  configurarChat();
-});
-
-/* ============================================================================
-   UTILIDADES DE IMAGEN BASE64 Y CONVERSIÓN EN VIVO
-   ============================================================================ */
-
-function archivoABase64(fileInput) {
-  return new Promise((resolve) => {
-    if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
-      resolve('');
-      return;
-    }
-    const archivo = fileInput.files[0];
-    const lector = new FileReader();
-    lector.onload = () => resolve(lector.result);
-    lector.onerror = () => resolve('');
-    lector.readAsDataURL(archivo);
-  });
+function getProductoById(id) {
+  return AppState.productos.find((p) => p.id === id) || AppState.productos[0];
 }
 
-function configurarPreviewsMoneda() {
-  ['compra-kilos', 'compra-precio', 'compra-moneda'].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener('input', actualizarPreviewsMoneda);
-    if (el) el.addEventListener('change', actualizarPreviewsMoneda);
-  });
-
-  ['venta-kilos', 'venta-precio', 'venta-moneda'].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener('input', actualizarPreviewsMoneda);
-    if (el) el.addEventListener('change', actualizarPreviewsMoneda);
-  });
+function getPersonaById(id) {
+  return AppState.personas.find((p) => p.id === id);
 }
 
-function actualizarPreviewsMoneda() {
-  const cKg = Number(document.getElementById('compra-kilos')?.value) || 0;
-  const cPr = Number(document.getElementById('compra-precio')?.value) || 0;
-  const cMon = document.getElementById('compra-moneda')?.value || 'USD';
-  const cTotalUsd = convertirAUSD(cKg * cPr, cMon, EstadoApp.tasaDia);
-  const cPrev = document.getElementById('compra-preview-usd');
-  if (cPrev) {
-    cPrev.textContent = `Total estimado: ${formatearUSD(cTotalUsd)} (Tasa: ${EstadoApp.tasaDia} Bs/USD)`;
-  }
+function renderSelectsContrapartes() {
+  const llenar = (tipoSelectId, destinoSelectId) => {
+    const tipo = document.getElementById(tipoSelectId)?.value || "productor";
+    const select = document.getElementById(destinoSelectId);
+    if (!select) return;
 
-  const vKg = Number(document.getElementById('venta-kilos')?.value) || 0;
-  const vPr = Number(document.getElementById('venta-precio')?.value) || 0;
-  const vMon = document.getElementById('venta-moneda')?.value || 'USD';
-  const vTotalUsd = convertirAUSD(vKg * vPr, vMon, EstadoApp.tasaDia);
-  const vPrev = document.getElementById('venta-preview-usd');
-  if (vPrev) {
-    vPrev.textContent = `Total estimado: ${formatearUSD(vTotalUsd)} (Tasa: ${EstadoApp.tasaDia} Bs/USD)`;
-  }
-}
+    const filtrados = AppState.personas.filter((p) => p.rol === tipo);
+    select.innerHTML = "";
 
-function configurarCapturaGPSCompra() {
-  const btn = document.getElementById('btn-capturar-gps-compra');
-  const estado = document.getElementById('compra-gps-estado');
-  if (!btn || !estado) return;
-
-  btn.addEventListener('click', () => {
-    if (!navigator.geolocation) {
-      estado.textContent = 'Geolocalización no soportada en este equipo.';
-      return;
-    }
-    estado.textContent = 'Obteniendo ubicación GPS...';
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        EstadoOperaciones.gpsCompra.lat = pos.coords.latitude.toFixed(6);
-        EstadoOperaciones.gpsCompra.lng = pos.coords.longitude.toFixed(6);
-        estado.textContent = `GPS listo: ${EstadoOperaciones.gpsCompra.lat}, ${EstadoOperaciones.gpsCompra.lng}`;
-      },
-      (err) => {
-        estado.textContent = `No se pudo obtener GPS (${err.message}). Puedes guardar igual.`;
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  });
-}
-
-/* ============================================================================
-   COMPRAS Y MERMAS
-   ============================================================================ */
-
-function configurarFormularioCompra() {
-  const form = document.getElementById('form-compra');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fotoLote = await archivoABase64(document.getElementById('compra-foto-lote'));
-    const fotoFactura = await archivoABase64(document.getElementById('compra-foto-factura'));
-
-    const payload = {
-      action: 'registrarCompra',
-      ...obtenerCredencialesActivas(),
-      datos: {
-        fecha_hora: new Date().toISOString(),
-        nombre_productor: document.getElementById('compra-productor').value.trim(),
-        variedad: document.getElementById('compra-variedad').value.trim(),
-        kilos: Number(document.getElementById('compra-kilos').value),
-        precio_unitario: Number(document.getElementById('compra-precio').value),
-        moneda: document.getElementById('compra-moneda').value,
-        tasa_cambio: EstadoApp.tasaDia,
-        monto_pagado_usd: Number(document.getElementById('compra-pagado-usd').value) || 0,
-        foto_lote: fotoLote,
-        foto_factura: fotoFactura,
-        lat: EstadoOperaciones.gpsCompra.lat,
-        lng: EstadoOperaciones.gpsCompra.lng,
-        notas: document.getElementById('compra-notas').value.trim()
-      }
-    };
-
-    try {
-      const res = await llamarBackendPOST(payload);
-      if (res.status === 'ok') {
-        alert(`Compra guardada (${res.id_compra}) por ${formatearUSD(res.total_usd)}.`);
-        form.reset();
-        document.getElementById('compra-variedad').value = 'Llanero';
-        EstadoOperaciones.gpsCompra = { lat: '', lng: '' };
-        document.getElementById('compra-gps-estado').textContent = 'Sin GPS capturado aún';
-        actualizarPreviewsMoneda();
-        cargarDatosDePestana('compras');
-      } else {
-        alert(res.mensaje || 'No se pudo guardar la compra.');
-      }
-    } catch (err) {
-      alert('Error al guardar compra: ' + err.message);
-    }
-  });
-}
-
-function configurarFormularioMerma() {
-  const form = document.getElementById('form-merma');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const payload = {
-      action: 'registrarMerma',
-      ...obtenerCredencialesActivas(),
-      datos: {
-        fecha_hora: new Date().toISOString(),
-        variedad: document.getElementById('merma-variedad').value.trim(),
-        kilos_merma: Number(document.getElementById('merma-kilos').value),
-        motivo: document.getElementById('merma-motivo').value
-      }
-    };
-
-    try {
-      const res = await llamarBackendPOST(payload);
-      if (res.status === 'ok') {
-        alert(`Merma registrada (${res.id_merma}) · Costo estimado: ${formatearUSD(res.costo_estimado_usd)}.`);
-        form.reset();
-        document.getElementById('merma-variedad').value = 'Llanero';
-        cargarDatosDePestana('compras');
-      } else {
-        alert(res.mensaje || 'No se pudo registrar la merma.');
-      }
-    } catch (err) {
-      alert('Error al registrar merma: ' + err.message);
-    }
-  });
-}
-
-function renderizarCompras(lista) {
-  const cont = document.getElementById('lista-compras');
-  if (!cont) return;
-  if (!Array.isArray(lista) || lista.length === 0) {
-    cont.innerHTML = '<p>Aún no hay compras registradas.</p>';
-    return;
-  }
-
-  cont.innerHTML = lista.slice().reverse().map((c) => `
-    <article class="item-tarjeta">
-      <div class="item-cabecera">
-        <strong>${c.id_compra} · ${c.nombre_productor || 'Productor'}</strong>
-        <span class="badge badge-amarillo">${c.variedad} · ${c.kilos} kg</span>
-      </div>
-      <p>Total: <strong>${formatearUSD(c.total_usd)}</strong> (${c.moneda} ${c.total_moneda}) · Estado pago: <span class="badge badge-azul">${c.estado_pago}</span></p>
-      <p><small>Abonado: ${formatearUSD(c.monto_pagado_usd)} · GPS: ${c.lat && c.lng ? `${c.lat}, ${c.lng}` : 'No registrado'}</small></p>
-    </article>
-  `).join('');
-}
-
-/* ============================================================================
-   VENTAS Y ÓRDENES DE DESPACHO
-   ============================================================================ */
-
-function configurarFormularioVenta() {
-  const form = document.getElementById('form-venta');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fotoFactura = await archivoABase64(document.getElementById('venta-foto-factura'));
-
-    const payload = {
-      action: 'registrarVentaYDespacho',
-      ...obtenerCredencialesActivas(),
-      datos: {
-        fecha_hora: new Date().toISOString(),
-        nombre_comprador: document.getElementById('venta-comprador').value.trim(),
-        id_orden_despacho: document.getElementById('venta-od').value.trim(),
-        variedad: document.getElementById('venta-variedad').value.trim(),
-        kilos: Number(document.getElementById('venta-kilos').value),
-        precio_unitario: Number(document.getElementById('venta-precio').value),
-        moneda: document.getElementById('venta-moneda').value,
-        tasa_cambio: EstadoApp.tasaDia,
-        monto_cobrado_usd: Number(document.getElementById('venta-cobrado-usd').value) || 0,
-        foto_factura: fotoFactura
-      }
-    };
-
-    try {
-      const res = await llamarBackendPOST(payload);
-      if (res.status === 'ok') {
-        alert(`Venta registrada (${res.id_venta}) · Orden de Despacho: ${res.id_orden_despacho} · Total: ${formatearUSD(res.total_usd)}.`);
-        form.reset();
-        document.getElementById('venta-variedad').value = 'Llanero';
-        actualizarPreviewsMoneda();
-        cargarDatosDePestana('ventas-rutas');
-      } else {
-        alert(res.mensaje || 'No se pudo registrar la venta.');
-      }
-    } catch (err) {
-      alert('Error al guardar venta: ' + err.message);
-    }
-  });
-}
-
-function renderizarVentas(lista) {
-  const cont = document.getElementById('lista-ventas');
-  if (!cont) return;
-  if (!Array.isArray(lista) || lista.length === 0) {
-    cont.innerHTML = '<p>Aún no hay ventas registradas.</p>';
-    return;
-  }
-
-  cont.innerHTML = lista.slice().reverse().map((v) => `
-    <article class="item-tarjeta">
-      <div class="item-cabecera">
-        <strong>OD: ${v.id_orden_despacho} · ${v.nombre_comprador || 'Comprador'}</strong>
-        <span class="badge badge-verde">${v.variedad} · ${v.kilos} kg</span>
-      </div>
-      <p>Total: <strong>${formatearUSD(v.total_usd)}</strong> · Ganancia bruta est.: <strong>${formatearUSD(v.ganancia_bruta_usd)}</strong> · Cobro: <span class="badge badge-azul">${v.estado_cobro}</span></p>
-    </article>
-  `).join('');
-}
-
-/* ============================================================================
-   GASTOS Y ABONOS
-   ============================================================================ */
-
-function configurarFormularioGasto() {
-  const form = document.getElementById('form-gasto');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fotoFactura = await archivoABase64(document.getElementById('gasto-foto-factura'));
-
-    const payload = {
-      action: 'registrarGasto',
-      ...obtenerCredencialesActivas(),
-      datos: {
-        fecha_hora: new Date().toISOString(),
-        categoria: document.getElementById('gasto-categoria').value,
-        monto_moneda: Number(document.getElementById('gasto-monto').value),
-        moneda: document.getElementById('gasto-moneda').value,
-        tasa_cambio: EstadoApp.tasaDia,
-        descripcion: document.getElementById('gasto-descripcion').value.trim(),
-        foto_factura: fotoFactura
-      }
-    };
-
-    try {
-      const res = await llamarBackendPOST(payload);
-      if (res.status === 'ok') {
-        alert(`Gasto guardado (${res.id_gasto}) por ${formatearUSD(res.monto_usd)}.`);
-        form.reset();
-        cargarDatosDePestana('gastos');
-      } else {
-        alert(res.mensaje || 'No se pudo guardar el gasto.');
-      }
-    } catch (err) {
-      alert('Error al guardar gasto: ' + err.message);
-    }
-  });
-}
-
-function renderizarGastos(lista) {
-  const cont = document.getElementById('lista-gastos');
-  if (!cont) return;
-  if (!Array.isArray(lista) || lista.length === 0) {
-    cont.innerHTML = '<p>Aún no hay gastos registrados.</p>';
-    return;
-  }
-
-  cont.innerHTML = lista.slice().reverse().map((g) => `
-    <article class="item-tarjeta">
-      <div class="item-cabecera">
-        <strong>${g.categoria} · ${g.descripcion}</strong>
-        <span class="badge badge-rojo">${formatearUSD(g.monto_usd)}</span>
-      </div>
-      <p><small>Registrado como ${g.moneda} ${g.monto_moneda} (Tasa ${g.tasa_cambio}) · ID: ${g.id_gasto}</small></p>
-    </article>
-  `).join('');
-}
-
-function configurarFormularioAbono() {
-  const form = document.getElementById('form-abono');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const payload = {
-      action: 'registrarAbono',
-      ...obtenerCredencialesActivas(),
-      datos: {
-        fecha_hora: new Date().toISOString(),
-        tipo_movimiento: document.getElementById('abono-tipo').value,
-        id_operacion: document.getElementById('abono-id-op').value.trim(),
-        monto_moneda: Number(document.getElementById('abono-monto').value),
-        moneda: document.getElementById('abono-moneda').value,
-        tasa_cambio: EstadoApp.tasaDia
-      }
-    };
-
-    try {
-      const res = await llamarBackendPOST(payload);
-      if (res.status === 'ok') {
-        alert(`Abono registrado (${res.id_abono}) por ${formatearUSD(res.monto_usd)}.`);
-        form.reset();
-        cargarDatosDePestana('contabilidad');
-      } else {
-        alert(res.mensaje || 'No se pudo registrar el abono.');
-      }
-    } catch (err) {
-      alert('Error al registrar abono: ' + err.message);
-    }
-  });
-}
-
-/* ============================================================================
-   OFERTAS, PEDIDOS, RECLAMOS Y VEHÍCULOS
-   ============================================================================ */
-
-function configurarFormularioSolicitud() {
-  const form = document.getElementById('form-solicitud');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const payload = {
-      action: 'publicarOfertaPedido',
-      ...obtenerCredencialesActivas(),
-      datos: {
-        tipo_solicitud: document.getElementById('sol-tipo').value,
-        variedad: document.getElementById('sol-variedad').value.trim(),
-        kilos_solicitados: Number(document.getElementById('sol-kilos').value)
-      }
-    };
-
-    try {
-      const res = await llamarBackendPOST(payload);
-      if (res.status === 'ok') {
-        alert(`Solicitud enviada (${res.id_solicitud}).`);
-        form.reset();
-        document.getElementById('sol-variedad').value = 'Llanero';
-        cargarDatosDePestana('solicitudes');
-      } else {
-        alert(res.mensaje || 'No se pudo enviar la solicitud.');
-      }
-    } catch (err) {
-      alert('Error al enviar solicitud: ' + err.message);
-    }
-  });
-}
-
-function renderizarSolicitudes(lista) {
-  const cont = document.getElementById('lista-solicitudes');
-  if (!cont) return;
-  if (!Array.isArray(lista) || lista.length === 0) {
-    cont.innerHTML = '<p>No hay ofertas ni pedidos registrados.</p>';
-    return;
-  }
-
-  const esMediador = EstadoApp.usuario && EstadoApp.usuario.rol === 'mediador';
-  cont.innerHTML = lista.slice().reverse().map((s) => `
-    <article class="item-tarjeta">
-      <div class="item-cabecera">
-        <strong>${s.nombre_usuario} (${s.tipo_solicitud})</strong>
-        <span class="badge badge-amarillo">${s.estado}</span>
-      </div>
-      <p>${s.variedad} · <strong>${s.kilos_solicitados} kg</strong></p>
-      ${esMediador && s.estado === 'pendiente' ? `
-        <div class="fila-controles-usuario">
-          <button type="button" class="btn-primario" onclick="gestionarSolicitud('${s.id_solicitud}', 'aprobada')">Aprobar</button>
-          <button type="button" class="btn-peligro" onclick="gestionarSolicitud('${s.id_solicitud}', 'rechazada')">Rechazar</button>
-        </div>
-      ` : ''}
-    </article>
-  `).join('');
-}
-
-async function gestionarSolicitud(idSolicitud, nuevoEstado) {
-  try {
-    const res = await llamarBackendPOST({
-      action: 'gestionarOfertaPedido',
-      ...obtenerCredencialesActivas(),
-      id_registro: idSolicitud,
-      nuevo_estado: nuevoEstado
-    });
-    if (res.status === 'ok') {
-      cargarDatosDePestana('solicitudes');
-    } else {
-      alert(res.mensaje || 'No se pudo actualizar la solicitud.');
-    }
-  } catch (err) {
-    alert('Error al gestionar solicitud: ' + err.message);
-  }
-}
-
-function configurarFormularioReclamo() {
-  const form = document.getElementById('form-reclamo');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const payload = {
-      action: 'registrarReclamo',
-      ...obtenerCredencialesActivas(),
-      datos: {
-        motivo: document.getElementById('reclamo-motivo').value,
-        severidad: document.getElementById('reclamo-severidad').value,
-        id_orden_despacho: document.getElementById('reclamo-od').value.trim(),
-        descripcion: document.getElementById('reclamo-descripcion').value.trim()
-      }
-    };
-
-    try {
-      const res = await llamarBackendPOST(payload);
-      if (res.status === 'ok') {
-        alert(`Reclamo registrado (${res.id_reclamo}).`);
-        form.reset();
-        cargarDatosDePestana('reclamos');
-      } else {
-        alert(res.mensaje || 'No se pudo registrar el reclamo.');
-      }
-    } catch (err) {
-      alert('Error al registrar reclamo: ' + err.message);
-    }
-  });
-}
-
-function renderizarReclamos(lista) {
-  const cont = document.getElementById('lista-reclamos');
-  if (!cont) return;
-  if (!Array.isArray(lista) || lista.length === 0) {
-    cont.innerHTML = '<p>No hay quejas ni reclamos registrados.</p>';
-    return;
-  }
-
-  cont.innerHTML = lista.slice().reverse().map((r) => `
-    <article class="item-tarjeta">
-      <div class="item-cabecera">
-        <strong>${r.id_reclamo} · ${r.motivo}</strong>
-        <span class="badge ${r.estado === 'abierta' ? 'badge-rojo' : 'badge-verde'}">${r.estado}</span>
-      </div>
-      <p>${r.descripcion}</p>
-      <p><small>Por: ${r.nombre_usuario} · Severidad: ${r.severidad} ${r.id_orden_despacho ? '· OD: ' + r.id_orden_despacho : ''}</small></p>
-    </article>
-  `).join('');
-}
-
-function configurarFormularioIncidenteVehiculo() {
-  const form = document.getElementById('form-incidente-vehiculo');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const [idVeh, aliasVeh] = (document.getElementById('inc-vehiculo').value || 'VEH-001|Camioneta').split('|');
-    const sistema = document.getElementById('inc-sistema').value;
-
-    const payload = {
-      action: 'registrarIncidenteVehiculo',
-      ...obtenerCredencialesActivas(),
-      datos: {
-        fecha_incidente: new Date().toISOString(),
-        id_vehiculo: idVeh,
-        alias_vehiculo: aliasVeh,
-        tipo_incidente: document.getElementById('inc-tipo').value,
-        sistema: sistema,
-        km_actual: document.getElementById('inc-km').value,
-        descripcion: document.getElementById('inc-descripcion').value.trim(),
-        proximo_recordatorio_opcional: document.getElementById('inc-recordatorio-opcional').value
-      }
-    };
-
-    try {
-      const res = await llamarBackendPOST(payload);
-      if (res.status === 'ok') {
-        alert(`Incidente guardado (${res.id_incidente}) para ${aliasVeh}.`);
-        form.reset();
-        cargarDatosDePestana('vehiculos');
-      } else {
-        alert(res.mensaje || 'No se pudo guardar el incidente.');
-      }
-    } catch (err) {
-      alert('Error al guardar incidente: ' + err.message);
-    }
-  });
-}
-
-function renderizarIncidentesVehiculos(lista) {
-  const cont = document.getElementById('lista-incidentes');
-  if (!cont) return;
-  if (!Array.isArray(lista) || lista.length === 0) {
-    cont.innerHTML = '<p>No hay incidentes de vehículos registrados.</p>';
-    return;
-  }
-
-  cont.innerHTML = lista.slice().reverse().map((inc) => `
-    <article class="item-tarjeta">
-      <div class="item-cabecera">
-        <strong>${inc.alias_vehiculo || inc.id_vehiculo} · ${inc.sistema}</strong>
-        <span class="badge badge-amarillo">${inc.estado}</span>
-      </div>
-      <p>${inc.descripcion}</p>
-      <p><small>Tipo: ${inc.tipo_incidente} ${inc.proximo_recordatorio_opcional ? '· Recordatorio: ' + inc.proximo_recordatorio_opcional : ''}</small></p>
-    </article>
-  `).join('');
-}
-
-/* ============================================================================
-   CHAT PRIVADO 1 A 1
-   ============================================================================ */
-
-async function prepararSelectorChat() {
-  const select = document.getElementById('chat-interlocutor');
-  if (!select) return;
-
-  try {
-    const res = await llamarBackendGET({
-      action: 'obtenerModulo',
-      modulo: 'usuarios',
-      ...obtenerCredencialesActivas()
-    });
-    if (res.status === 'ok' && Array.isArray(res.datos)) {
-      const otros = res.datos.filter((u) => u.id_usuario !== EstadoApp.usuario.id_usuario);
-      if (otros.length > 0) {
-        select.innerHTML = otros
-          .map((u) => `<option value="${u.id_usuario}">${u.nombre} (${u.rol})</option>`)
-          .join('');
-      }
-    }
-  } catch (e) {
-    // Mantener opción por defecto
-  }
-}
-
-function configurarChat() {
-  const select = document.getElementById('chat-interlocutor');
-  const form = document.getElementById('form-chat');
-
-  if (select) {
-    select.addEventListener('change', () => cargarMensajesChatActivos(false));
-  }
-
-  if (form) {
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const input = document.getElementById('chat-texto');
-      const destino = document.getElementById('chat-interlocutor').value;
-      const texto = input.value.trim();
-      if (!texto) return;
-
-      try {
-        const res = await llamarBackendPOST({
-          action: 'enviarMensajeChat',
-          ...obtenerCredencialesActivas(),
-          id_destino: destino,
-          mensaje: texto
-        });
-        if (res.status === 'ok') {
-          input.value = '';
-          cargarMensajesChatActivos(false);
-        } else {
-          alert(res.mensaje || 'No se pudo enviar el mensaje.');
-        }
-      } catch (err) {
-        alert('Error en chat: ' + err.message);
-      }
-    });
-  }
-}
-
-async function cargarMensajesChatActivos(silencioso = false) {
-  const box = document.getElementById('chat-mensajes-box');
-  const interlocutor = document.getElementById('chat-interlocutor')?.value;
-  if (!box || !interlocutor) return;
-
-  try {
-    const res = await llamarBackendGET({
-      action: 'obtenerChat',
-      id_interlocutor: interlocutor,
-      ...obtenerCredencialesActivas()
-    });
-
-    if (res.status === 'ok') {
-      if (!Array.isArray(res.mensajes) || res.mensajes.length === 0) {
-        box.innerHTML = '<p><small>Sin mensajes aún en esta conversación.</small></p>';
-        return;
-      }
-      box.innerHTML = res.mensajes.map((m) => {
-        const esMio = String(m.id_remitente) === String(EstadoApp.usuario.id_usuario);
-        return `
-          <div class="burbuja-chat ${esMio ? 'burbuja-propia' : 'burbuja-ajena'}">
-            <p>${m.mensaje}</p>
-            <small>${new Date(m.fecha_hora).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}</small>
-          </div>
-        `;
-      }).join('');
-      box.scrollTop = box.scrollHeight;
-    } else if (!silencioso) {
-      box.innerHTML = `<p class="badge badge-rojo">${res.mensaje}</p>`;
-    }
-  } catch (err) {
-    if (!silencioso) console.error(err);
-  }
-}
-
-/* ============================================================================
-   PERSONAS, PIN DE 4 DÍGITOS Y BLOQUEOS GRANULARES
-   ============================================================================ */
-
-function configurarFormularioUsuario() {
-  const form = document.getElementById('form-usuario');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const pin = document.getElementById('usr-pin').value.trim();
-    if (!/^\d{4}$/.test(pin)) {
-      alert('El PIN asignado debe ser de exactamente 4 dígitos numéricos.');
+    if (filtrados.length === 0) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = `Sin ${tipo === "productor" ? "productores" : "compradores"} registrados`;
+      select.appendChild(opt);
       return;
     }
 
-    const payload = {
-      action: 'guardarUsuario',
-      ...obtenerCredencialesActivas(),
-      datos: {
-        nombre: document.getElementById('usr-nombre').value.trim(),
-        telefono: document.getElementById('usr-telefono').value.trim(),
-        rol: document.getElementById('usr-rol').value,
-        pin: pin,
-        zona: document.getElementById('usr-zona').value.trim(),
-        frecuencia_dias: Number(document.getElementById('usr-frecuencia').value) || 7
-      }
+    filtrados.forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = `${p.nombre} (${p.zonaAuto || AppState.gps.zona})`;
+      select.appendChild(opt);
+    });
+  };
+
+  llenar("compra-tipo-contraparte", "compra-contraparte");
+  llenar("venta-tipo-contraparte", "venta-contraparte");
+}
+
+function renderSelectsProductos() {
+  const selects = [
+    document.getElementById("compra-producto"),
+    document.getElementById("venta-producto")
+  ];
+
+  selects.forEach((sel) => {
+    if (!sel) return;
+    sel.innerHTML = "";
+    AppState.productos.forEach((prod) => {
+      const opt = document.createElement("option");
+      opt.value = prod.id;
+      opt.textContent =
+        prod.modalidad === "peso_variable"
+          ? `${prod.nombre} [Paños / Peso Variable]`
+          : `${prod.nombre} [Unidad Estándar]`;
+      sel.appendChild(opt);
+    });
+  });
+
+  ajustarCamposProducto("compra");
+  ajustarCamposProducto("venta");
+  renderListaProductosModal();
+}
+
+function ajustarCamposProducto(prefijo) {
+  const prodId = document.getElementById(`${prefijo}-producto`)?.value;
+  const prod = getProductoById(prodId);
+  const esPesoVariable = prod && prod.modalidad === "peso_variable";
+
+  const aeroPanel = document.getElementById(`${prefijo}-aeropuerto-panel`);
+  if (aeroPanel) {
+    aeroPanel.style.display = esPesoVariable ? "block" : "none";
+  }
+
+  const precioInput = document.getElementById(`${prefijo}-precio-unitario`);
+  if (precioInput && Number(prod?.precioRef || 0) > 0 && Number(precioInput.value || 0) === 0) {
+    precioInput.value = prod.precioRef;
+  }
+
+  calcularTotalOperacion(prefijo);
+}
+
+function renderChipsPesos(prefijo, arr) {
+  const listEl = document.getElementById(`${prefijo}-pesos-list`);
+  if (!listEl) return;
+  listEl.innerHTML = "";
+
+  arr.forEach((kg, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "piece-chip";
+    chip.innerHTML = `Paño #${idx + 1}: ${kg.toFixed(2)} kg <button type="button" aria-label="Quitar">×</button>`;
+    chip.querySelector("button").addEventListener("click", () => {
+      arr.splice(idx, 1);
+      renderChipsPesos(prefijo, arr);
+      calcularTotalOperacion(prefijo);
+    });
+    listEl.appendChild(chip);
+  });
+
+  const sumaKg = arr.reduce((a, b) => a + b, 0);
+  const countEl = document.getElementById(`${prefijo}-aero-count`);
+  const kgEl = document.getElementById(`${prefijo}-aero-kg`);
+  if (countEl) countEl.textContent = String(arr.length);
+  if (kgEl) kgEl.textContent = sumaKg.toFixed(2);
+}
+
+function calcularTotalOperacion(prefijo) {
+  const pesos = prefijo === "compra" ? OperacionDraft.compraPesos : OperacionDraft.ventaPesos;
+  const sumaKg = pesos.reduce((a, b) => a + b, 0);
+  const tarifaKg = Number(document.getElementById(`${prefijo}-tarifa-kg-input`)?.value || 0);
+  const precioUnit = Number(document.getElementById(`${prefijo}-precio-unitario`)?.value || 0);
+  const unidades = Number(document.getElementById(`${prefijo}-unidades-fijas`)?.value || 0);
+
+  const subtotalKg = sumaKg * tarifaKg;
+  const subtotalUnidades = unidades * precioUnit;
+  const total = subtotalKg + subtotalUnidades;
+
+  const aeroTotalEl = document.getElementById(`${prefijo}-aero-total`);
+  if (aeroTotalEl) aeroTotalEl.textContent = fmtMoney(subtotalKg);
+
+  const totalDisplay = document.getElementById(`${prefijo}-total-display`);
+  if (totalDisplay) totalDisplay.textContent = fmtMoney(total);
+
+  return { total, sumaKg, unidades, pesos: [...pesos] };
+}
+
+// EVENTOS DE COMPRAS
+function initComprasEvents() {
+  document.getElementById("compra-tipo-contraparte")?.addEventListener("change", () => {
+    renderSelectsContrapartes();
+  });
+
+  document.getElementById("compra-producto")?.addEventListener("change", () => {
+    ajustarCamposProducto("compra");
+  });
+
+  ["compra-tarifa-kg-input", "compra-precio-unitario", "compra-unidades-fijas"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", () => calcularTotalOperacion("compra"));
+  });
+
+  document.getElementById("btn-compra-add-peso")?.addEventListener("click", () => {
+    const input = document.getElementById("compra-peso-input");
+    const val = parseFloat(input.value);
+    if (!isNaN(val) && val > 0) {
+      OperacionDraft.compraPesos.push(val);
+      input.value = "";
+      input.focus();
+      renderChipsPesos("compra", OperacionDraft.compraPesos);
+      calcularTotalOperacion("compra");
+    }
+  });
+
+  document.getElementById("btn-compra-clear-pesos")?.addEventListener("click", () => {
+    OperacionDraft.compraPesos = [];
+    renderChipsPesos("compra", OperacionDraft.compraPesos);
+    calcularTotalOperacion("compra");
+  });
+
+  document.getElementById("btn-guardar-compra")?.addEventListener("click", () => {
+    const contraparteId = document.getElementById("compra-contraparte")?.value;
+    const persona = getPersonaById(contraparteId);
+    const prod = getProductoById(document.getElementById("compra-producto")?.value);
+    const fecha = document.getElementById("compra-fecha")?.value || hoyISO();
+    const calc = calcularTotalOperacion("compra");
+
+    if (!persona) {
+      alert("Seleccione una contraparte registrada en el padrón.");
+      return;
+    }
+    if (calc.total <= 0) {
+      alert("Ingrese paños pesados o unidades/precio antes de guardar la compra.");
+      return;
+    }
+
+    const registro = {
+      id: uid("cmp"),
+      fecha,
+      contraparteId: persona.id,
+      contraparteNombre: persona.nombre,
+      rolContraparte: persona.rol,
+      productoId: prod.id,
+      productoNombre: prod.nombre,
+      pesos: calc.pesos,
+      kgTotales: calc.sumaKg,
+      unidades: calc.unidades,
+      total: calc.total,
+      gps: { ...AppState.gps }
     };
 
-    try {
-      const res = await llamarBackendPOST(payload);
-      if (res.status === 'ok') {
-        alert(`Usuario guardado (${res.id_usuario}) con su PIN de 4 dígitos.`);
-        form.reset();
-        cargarDatosDePestana('usuarios');
-      } else {
-        alert(res.mensaje || 'No se pudo guardar el usuario.');
-      }
-    } catch (err) {
-      alert('Error al guardar usuario: ' + err.message);
-    }
+    persona.zonaAuto = AppState.gps.zona;
+    persona.lat = AppState.gps.lat;
+    persona.lng = AppState.gps.lng;
+
+    AppState.compras.unshift(registro);
+    OperacionDraft.compraPesos = [];
+    renderChipsPesos("compra", []);
+    document.getElementById("compra-unidades-fijas").value = "0";
+    calcularTotalOperacion("compra");
+
+    saveState();
+    renderTodo();
+    apiCall({ action: "saveCompra", registro });
+  });
+
+  document.getElementById("btn-filtrar-compras")?.addEventListener("click", renderCompras);
+  document.getElementById("btn-limpiar-filtro-compras")?.addEventListener("click", () => {
+    document.getElementById("compras-desde").value = "";
+    document.getElementById("compras-hasta").value = "";
+    renderCompras();
   });
 }
 
-function renderizarUsuariosYBloqueos(usuarios) {
-  const cont = document.getElementById('lista-usuarios');
-  if (!cont) return;
-  if (!Array.isArray(usuarios) || usuarios.length === 0) {
-    cont.innerHTML = '<p>No hay personas registradas.</p>';
-    return;
-  }
+function renderCompras() {
+  const tbody = document.getElementById("compras-tbody");
+  if (!tbody) return;
 
-  cont.innerHTML = usuarios.map((u) => {
-    const acc = u.acceso_activo === true || String(u.acceso_activo).toUpperCase() === 'TRUE';
-    const ope = u.operaciones_activas === true || String(u.operaciones_activas).toUpperCase() === 'TRUE';
-    const cht = u.chat_activo === true || String(u.chat_activo).toUpperCase() === 'TRUE';
+  const desde = document.getElementById("compras-desde")?.value || "";
+  const hasta = document.getElementById("compras-hasta")?.value || "";
 
-    return `
-      <article class="item-tarjeta">
-        <div class="item-cabecera">
-          <strong>${u.nombre} (${u.rol}) · Tel: ${u.telefono}</strong>
-          <span class="badge badge-azul">${u.zona || 'Guárico'}</span>
-        </div>
-        <div class="fila-badges">
-          <span class="badge ${acc ? 'badge-verde' : 'badge-rojo'}">Acceso: ${acc ? 'Activo' : 'Bloqueado'}</span>
-          <span class="badge ${ope ? 'badge-verde' : 'badge-rojo'}">Operaciones: ${ope ? 'Activo' : 'Bloqueado'}</span>
-          <span class="badge ${cht ? 'badge-verde' : 'badge-rojo'}">Chat: ${cht ? 'Activo' : 'Bloqueado'}</span>
-        </div>
-        <div class="fila-controles-usuario">
-          <button type="button" class="btn-secundario" onclick="alternarBloqueo('${u.id_usuario}', 'acceso_activo', ${!acc})">
-            ${acc ? 'Bloquear Acceso' : 'Activar Acceso'}
-          </button>
-          <button type="button" class="btn-secundario" onclick="alternarBloqueo('${u.id_usuario}', 'operaciones_activas', ${!ope})">
-            ${ope ? 'Bloquear Pedidos/Op.' : 'Activar Pedidos/Op.'}
-          </button>
-          <button type="button" class="btn-secundario" onclick="alternarBloqueo('${u.id_usuario}', 'chat_activo', ${!cht})">
-            ${cht ? 'Bloquear Chat' : 'Activar Chat'}
-          </button>
-        </div>
-      </article>
+  const lista = AppState.compras.filter((c) => {
+    if (desde && c.fecha < desde) return false;
+    if (hasta && c.fecha > hasta) return false;
+    return true;
+  });
+
+  tbody.innerHTML = "";
+  lista.forEach((c) => {
+    const tr = document.createElement("tr");
+    const detallePartes = [];
+    if (c.pesos && c.pesos.length > 0) {
+      detallePartes.push(`${c.pesos.length} paños (${c.kgTotales.toFixed(2)} kg)`);
+    }
+    if (c.unidades > 0) {
+      detallePartes.push(`${c.unidades} und.`);
+    }
+
+    tr.innerHTML = `
+      <td>${c.fecha}</td>
+      <td>${c.contraparteNombre} <small>(${c.rolContraparte})</small></td>
+      <td>${c.productoNombre}</td>
+      <td>${detallePartes.join(" · ") || "—"}</td>
+      <td><strong>${fmtMoney(c.total)}</strong></td>
+      <td>
+        <button type="button" class="btn-secondary btn-reclamo-op">Reclamo</button>
+        <button type="button" class="btn-danger-outline btn-del-compra">Eliminar</button>
+      </td>
     `;
-  }).join('');
+
+    tr.querySelector(".btn-reclamo-op").addEventListener("click", () => {
+      abrirReclamoRapido("compra", c.id, `Compra #${c.id.slice(-4)} — ${c.contraparteNombre}`);
+    });
+
+    tr.querySelector(".btn-del-compra").addEventListener("click", () => {
+      if (confirm("¿Eliminar este registro de compra?")) {
+        AppState.compras = AppState.compras.filter((x) => x.id !== c.id);
+        saveState();
+        renderTodo();
+      }
+    });
+
+    tbody.appendChild(tr);
+  });
 }
 
-async function alternarBloqueo(targetId, campo, nuevoValorBool) {
-  try {
-    const res = await llamarBackendPOST({
-      action: 'cambiarEstadoBloqueo',
-      ...obtenerCredencialesActivas(),
-      target_id: targetId,
-      bloqueos: { [campo]: nuevoValorBool }
-    });
-    if (res.status === 'ok') {
-      cargarDatosDePestana('usuarios');
-    } else {
-      alert(res.mensaje || 'No se pudo cambiar el bloqueo.');
+// EVENTOS DE VENTAS / ORDEN DE DESPACHO
+function initVentasEvents() {
+  document.getElementById("venta-tipo-contraparte")?.addEventListener("change", () => {
+    renderSelectsContrapartes();
+  });
+
+  document.getElementById("venta-producto")?.addEventListener("change", () => {
+    ajustarCamposProducto("venta");
+  });
+
+  ["venta-tarifa-kg-input", "venta-precio-unitario", "venta-unidades-fijas"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", () => calcularTotalOperacion("venta"));
+  });
+
+  document.getElementById("btn-venta-add-peso")?.addEventListener("click", () => {
+    const input = document.getElementById("venta-peso-input");
+    const val = parseFloat(input.value);
+    if (!isNaN(val) && val > 0) {
+      OperacionDraft.ventaPesos.push(val);
+      input.value = "";
+      input.focus();
+      renderChipsPesos("venta", OperacionDraft.ventaPesos);
+      calcularTotalOperacion("venta");
     }
-  } catch (err) {
-    alert('Error al cambiar bloqueo: ' + err.message);
-  }
+  });
+
+  document.getElementById("btn-venta-clear-pesos")?.addEventListener("click", () => {
+    OperacionDraft.ventaPesos = [];
+    renderChipsPesos("venta", OperacionDraft.ventaPesos);
+    calcularTotalOperacion("venta");
+  });
+
+  document.getElementById("btn-guardar-venta")?.addEventListener("click", () => {
+    const ordenRaw = document.getElementById("venta-orden")?.value.trim();
+    const orden = ordenRaw || `OD-${String(AppState.ventas.length + 1).padStart(4, "0")}`;
+    const persona = getPersonaById(document.getElementById("venta-contraparte")?.value);
+    const prod = getProductoById(document.getElementById("venta-producto")?.value);
+    const fecha = document.getElementById("venta-fecha")?.value || hoyISO();
+    const calc = calcularTotalOperacion("venta");
+
+    if (!persona) {
+      alert("Seleccione una contraparte registrada en el padrón.");
+      return;
+    }
+    if (calc.total <= 0) {
+      alert("Cargue paños o unidades con precio antes de registrar la Orden de Despacho.");
+      return;
+    }
+
+    const registro = {
+      id: uid("vta"),
+      ordenDespacho: orden,
+      fecha,
+      contraparteId: persona.id,
+      contraparteNombre: persona.nombre,
+      rolContraparte: persona.rol,
+      productoId: prod.id,
+      productoNombre: prod.nombre,
+      pesos: calc.pesos,
+      kgTotales: calc.sumaKg,
+      unidades: calc.unidades,
+      total: calc.total,
+      gps: { ...AppState.gps }
+    };
+
+    persona.zonaAuto = AppState.gps.zona;
+    persona.lat = AppState.gps.lat;
+    persona.lng = AppState.gps.lng;
+
+    AppState.ventas.unshift(registro);
+    OperacionDraft.ventaPesos = [];
+    renderChipsPesos("venta", []);
+    document.getElementById("venta-orden").value = "";
+    document.getElementById("venta-unidades-fijas").value = "0";
+    calcularTotalOperacion("venta");
+
+    saveState();
+    renderTodo();
+    apiCall({ action: "saveVenta", registro });
+  });
 }
+
+function renderVentas() {
+  const tbody = document.getElementById("ventas-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+
+  AppState.ventas.forEach((v) => {
+    const tr = document.createElement("tr");
+    const detalle = [];
+    if (v.pesos && v.pesos.length > 0) detalle.push(`${v.pesos.length} paños (${v.kgTotales.toFixed(2)} kg)`);
+    if (v.unidades > 0) detalle.push(`${v.unidades} und.`);
+
+    tr.innerHTML = `
+      <td><strong>${v.ordenDespacho}</strong></td>
+      <td>${v.fecha}</td>
+      <td>${v.contraparteNombre}</td>
+      <td>${v.productoNombre}</td>
+      <td>${detalle.join(" · ") || "—"}</td>
+      <td><strong>${fmtMoney(v.total)}</strong></td>
+      <td>
+        <button type="button" class="btn-secondary btn-reclamo-op">Reclamo</button>
+        <button type="button" class="btn-danger-outline btn-del-venta">Eliminar</button>
+      </td>
+    `;
+
+    tr.querySelector(".btn-reclamo-op").addEventListener("click", () => {
+      abrirReclamoRapido("venta", v.id, `Orden ${v.ordenDespacho} — ${v.contraparteNombre}`);
+    });
+
+    tr.querySelector(".btn-del-venta").addEventListener("click", () => {
+      if (confirm("¿Eliminar esta Orden de Despacho?")) {
+        AppState.ventas = AppState.ventas.filter((x) => x.id !== v.id);
+        saveState();
+        renderTodo();
+      }
+    });
+
+    tbody.appendChild(tr);
+  });
+}
+
+// GASTOS CON FILTRO DESDE - HASTA
+function initGastosEvents() {
+  document.getElementById("form-gasto")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const concepto = document.getElementById("gasto-concepto").value.trim();
+    const monto = Number(document.getElementById("gasto-monto").value);
+    const fecha = document.getElementById("gasto-fecha").value || hoyISO();
+
+    if (!concepto || monto <= 0) return;
+
+    const item = { id: uid("gst"), concepto, monto, fecha };
+    AppState.gastos.unshift(item);
+    e.target.reset();
+    document.getElementById("gasto-fecha").value = hoyISO();
+    saveState();
+    renderTodo();
+    apiCall({ action: "saveGasto", item });
+  });
+
+  document.getElementById("btn-filtrar-gastos")?.addEventListener("click", renderGastos);
+  document.getElementById("btn-limpiar-filtro-gastos")?.addEventListener("click", () => {
+    document.getElementById("gastos-desde").value = "";
+    document.getElementById("gastos-hasta").value = "";
+    renderGastos();
+  });
+}
+
+function renderGastos() {
+  const tbody = document.getElementById("gastos-tbody");
+  if (!tbody) return;
+
+  const desde = document.getElementById("gastos-desde")?.value || "";
+  const hasta = document.getElementById("gastos-hasta")?.value || "";
+
+  const lista = AppState.gastos.filter((g) => {
+    if (desde && g.fecha < desde) return false;
+    if (hasta && g.fecha > hasta) return false;
+    return true;
+  });
+
+  tbody.innerHTML = "";
+  lista.forEach((g) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${g.fecha}</td>
+      <td>${g.concepto}</td>
+      <td><strong>${fmtMoney(g.monto)}</strong></td>
+      <td><button type="button" class="btn-danger-outline btn-del-gasto">Eliminar</button></td>
+    `;
+    tr.querySelector(".btn-del-gasto").addEventListener("click", () => {
+      if (confirm("¿Eliminar este gasto?")) {
+        AppState.gastos = AppState.gastos.filter((x) => x.id !== g.id);
+        saveState();
+        renderTodo();
+      }
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+// PERSONAS, PIN Y ELIMINACIÓN EN PADRÓN
+function initPersonasEvents() {
+  document.getElementById("form-persona")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nombre = document.getElementById("persona-nombre").value.trim();
+    const rol = document.getElementById("persona-rol").value; // Solo 'productor' o 'comprador'
+    const telefono = document.getElementById("persona-telefono").value.trim();
+    const pin = document.getElementById("persona-pin").value.trim();
+
+    if (!/^\d{4}$/.test(pin)) {
+      alert("El PIN debe tener exactamente 4 dígitos numéricos.");
+      return;
+    }
+
+    const nueva = {
+      id: uid("per"),
+      nombre,
+      rol: rol === "comprador" ? "comprador" : "productor",
+      telefono,
+      pin,
+      zonaAuto: AppState.gps.zona,
+      lat: AppState.gps.lat,
+      lng: AppState.gps.lng
+    };
+
+    AppState.personas.push(nueva);
+    e.target.reset();
+    saveState();
+    renderTodo();
+    apiCall({ action: "savePersona", persona: nueva });
+  });
+}
+
+function renderPersonas() {
+  const tbody = document.getElementById("personas-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+
+  AppState.personas.forEach((p) => {
+    const met = calcularMetricasContraparte(p);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><span class="semaforo semaforo-${met.estado}">${met.etiqueta}</span></td>
+      <td><strong>${p.nombre}</strong></td>
+      <td>${p.rol === "comprador" ? "Comprador" : "Productor"}</td>
+      <td>${p.zonaAuto || AppState.gps.zona}</td>
+      <td>${met.frecuenciaTexto}</td>
+      <td><code>${p.pin}</code></td>
+      <td><button type="button" class="btn-danger-outline btn-del-persona">Eliminar</button></td>
+    `;
+
+    tr.querySelector(".btn-del-persona").addEventListener("click", () => {
+      if (confirm(`¿Eliminar a "${p.nombre}" del padrón?`)) {
+        AppState.personas = AppState.personas.filter((x) => x.id !== p.id);
+        saveState();
+        renderTodo();
+        apiCall({ action: "deletePersona", id: p.id });
+      }
+    });
+
+    tbody.appendChild(tr);
+  });
+}
+
+// MODAL DE TIPOS DE PRODUCTO
+function initProductosModal() {
+  const modal = document.getElementById("modal-productos");
+  document.getElementById("btn-open-product-manager")?.addEventListener("click", () => {
+    modal.classList.remove("hidden");
+    renderListaProductosModal();
+  });
+  document.getElementById("btn-close-modal-productos")?.addEventListener("click", () => {
+    modal.classList.add("hidden");
+  });
+
+  document.getElementById("form-nuevo-producto")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nombre = document.getElementById("prod-nombre").value.trim();
+    const modalidad = document.getElementById("prod-modalidad").value;
+    const precioRef = Number(document.getElementById("prod-precio-ref").value || 0);
+    if (!nombre) return;
+
+    AppState.productos.push({
+      id: uid("prod"),
+      nombre,
+      modalidad,
+      precioRef
+    });
+    e.target.reset();
+    saveState();
+    renderSelectsProductos();
+  });
+}
+
+function renderListaProductosModal() {
+  const ul = document.getElementById("lista-productos-config");
+  if (!ul) return;
+  ul.innerHTML = "";
+  AppState.productos.forEach((p) => {
+    const li = document.createElement("li");
+    li.textContent = `${p.nombre} — ${
+      p.modalidad === "peso_variable" ? "Paños / Peso Variable" : "Unidad Estándar"
+    } (Ref: ${fmtMoney(p.precioRef)})`;
+    ul.appendChild(li);
+  });
+}
+
+// VEHÍCULOS CON POSTURA ASEGURADORA
+function initVehiculosEvents() {
+  document.getElementById("form-vehiculo")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const veh = {
+      id: uid("veh"),
+      placa: document.getElementById("veh-placa").value.trim().toUpperCase(),
+      marcaModelo: document.getElementById("veh-marca-modelo").value.trim(),
+      aseguradora: document.getElementById("veh-aseguradora").value.trim(),
+      poliza: document.getElementById("veh-poliza").value.trim(),
+      cobertura: document.getElementById("veh-cobertura").value,
+      vencimiento: document.getElementById("veh-vencimiento").value,
+      km: Number(document.getElementById("veh-km").value || 0),
+      mantenimiento: document.getElementById("veh-mantenimiento").value
+    };
+    AppState.vehiculos.unshift(veh);
+    e.target.reset();
+    saveState();
+    renderVehiculos();
+    apiCall({ action: "saveVehiculo", veh });
+  });
+}
+
+function renderVehiculos() {
+  const tbody = document.getElementById("vehiculos-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+
+  const hoy = new Date();
+  AppState.vehiculos.forEach((v) => {
+    const venc = new Date(v.vencimiento);
+    const diasRestantes = Math.ceil((venc - hoy) / 86400000);
+    let badgeClass = "semaforo-verde";
+    let estadoPoliza = `Vigente (${diasRestantes}d)`;
+    if (diasRestantes < 0) {
+      badgeClass = "semaforo-rojo";
+      estadoPoliza = `VENCIDA (${Math.abs(diasRestantes)}d)`;
+    } else if (diasRestantes <= 20) {
+      badgeClass = "semaforo-amarillo";
+      estadoPoliza = `Por vencer (${diasRestantes}d)`;
+    }
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${v.placa}</strong><br><small>${v.marcaModelo}</small></td>
+      <td>${v.aseguradora}<br><small>Póliza: ${v.poliza}</small></td>
+      <td>${v.cobertura}</td>
+      <td><span class="semaforo ${badgeClass}">${estadoPoliza}</span><br><small>Vence: ${v.vencimiento}</small></td>
+      <td>${Number(v.km).toLocaleString()} km<br><small>Mtto: ${v.mantenimiento}</small></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  initComprasEvents();
+  initVentasEvents();
+  initGastosEvents();
+  initPersonasEvents();
+  initProductosModal();
+  initVehiculosEvents();
+});
