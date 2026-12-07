@@ -215,7 +215,7 @@ body {
 .main-content {
   flex: 1;
   padding: 20px;
-  max-width: 1400px;
+  max-width: 1440px;
   width: 100%;
   margin: 0 auto;
 }
@@ -244,6 +244,14 @@ body {
   align-items: center;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.auto-capture-badges,
+.legend-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 
 .grid-form {
@@ -286,12 +294,40 @@ select {
   border-radius: 10px;
   background: #fff;
   color: var(--ink-primary);
+  width: 100%;
 }
 
 input:focus,
 select:focus {
   outline: 2px solid var(--ink-primary);
   border-color: var(--brand-yellow);
+}
+
+.input-with-plus {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.input-with-plus select {
+  flex: 1;
+}
+
+.btn-plus {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 22px;
+  font-weight: 800;
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
+  border: 1.5px solid var(--ink-primary);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.btn-plus:hover {
+  background: var(--brand-yellow-hover);
 }
 
 button {
@@ -351,7 +387,7 @@ button {
   width: 100%;
 }
 
-/* CONTROL AEROPORTUARIO */
+/* PANEL DE PESAJE DE PAÑOS / PIEZAS */
 .airport-panel {
   margin-top: 18px;
   padding: 16px;
@@ -384,7 +420,7 @@ button {
   border: 1.5px solid var(--ink-primary);
   border-radius: 10px;
   padding: 8px 14px;
-  min-width: 110px;
+  min-width: 115px;
 }
 
 .mini-kpi span {
@@ -394,12 +430,12 @@ button {
 }
 
 .mini-kpi strong {
-  font-size: 20px;
+  font-size: 19px;
 }
 
 .airport-input-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 10px;
   margin-bottom: 12px;
 }
@@ -416,7 +452,7 @@ button {
   color: var(--brand-ink);
   padding: 6px 12px;
   border-radius: 999px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -432,22 +468,59 @@ button {
   font-size: 16px;
 }
 
+/* BLOQUE BIMONETARIO LADO A LADO + TASA DEBAJO */
 .form-actions-bar {
   margin-top: 18px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
+}
+
+.bimoneda-summary-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 280px;
+}
+
+.bimoneda-row {
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
-.total-highlight strong {
-  font-size: 26px;
-  color: var(--ink-primary);
-  background: var(--brand-yellow);
-  padding: 4px 12px;
-  border-radius: 8px;
+.moneda-card {
+  flex: 1;
+  min-width: 170px;
+  background: var(--bg-accent-soft);
   border: 1.5px solid var(--ink-primary);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.moneda-card span {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  font-weight: 700;
+}
+
+.moneda-card strong {
+  font-size: 22px;
+  color: var(--ink-primary);
+}
+
+.tasa-debajo-linea {
+  font-size: 14px;
+  color: var(--ink-secondary);
+  padding-left: 4px;
+}
+
+.tasa-debajo-linea strong {
+  color: var(--ink-primary);
 }
 
 /* TABLAS Y SEMÁFOROS */
@@ -458,7 +531,7 @@ button {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 16px;
+  font-size: 15px;
 }
 
 .data-table th,
@@ -466,6 +539,7 @@ button {
   padding: 12px;
   border-bottom: 1px solid var(--border);
   text-align: left;
+  vertical-align: top;
 }
 
 .data-table th {
@@ -478,7 +552,7 @@ button {
   display: inline-block;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -501,7 +575,7 @@ button {
 .pill {
   padding: 6px 12px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -518,7 +592,7 @@ button {
 .helper-text {
   margin: 0;
   color: var(--ink-secondary);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .filter-bar {
@@ -526,6 +600,13 @@ button {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+
+.filter-bar select,
+.filter-bar input {
+  width: auto;
+  min-height: 42px;
+  font-size: 15px;
 }
 
 /* MAPA */
