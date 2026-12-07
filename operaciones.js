@@ -1,6 +1,5 @@
 const OperacionDraft = {
-  compraPesos: [],
-  ventaPesos: [],
+  opPesos: [],
   reclamoPesos: []
 };
 
@@ -12,43 +11,49 @@ function getPersonaById(id) {
   return AppState.personas.find((p) => p.id === id);
 }
 
-function renderSelectsContrapartes() {
-  const llenar = (tipoSelectId, destinoSelectId) => {
-    const tipo = document.getElementById(tipoSelectId)?.value || "productor";
-    const select = document.getElementById(destinoSelectId);
-    if (!select) return;
+function renderSelectContraparteOperacion() {
+  const tipoOp = document.getElementById("op-tipo")?.value || "compra";
+  const rolEsperado = tipoOp === "compra" ? "productor" : "comprador";
 
-    const filtrados = AppState.personas.filter((p) => p.rol === tipo);
-    select.innerHTML = "";
+  const labelEl = document.getElementById("op-contraparte-label");
+  if (labelEl) {
+    labelEl.textContent =
+      rolEsperado === "productor" ? "2. Seleccionar Productor" : "2. Seleccionar Comprador";
+  }
 
-    if (filtrados.length === 0) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = `Sin ${tipo === "productor" ? "productores" : "compradores"} registrados`;
-      select.appendChild(opt);
-      return;
-    }
+  const ordenGroup = document.getElementById("op-orden-group");
+  if (ordenGroup) {
+    ordenGroup.style.display = tipoOp === "venta" ? "flex" : "none";
+  }
 
-    filtrados.forEach((p) => {
-      const opt = document.createElement("option");
-      opt.value = p.id;
-      opt.textContent = `${p.nombre} (${p.zonaAuto || AppState.gps.zona})`;
-      select.appendChild(opt);
-    });
-  };
+  const select = document.getElementById("op-contraparte");
+  if (!select) return;
 
-  llenar("compra-tipo-contraparte", "compra-contraparte");
-  llenar("venta-tipo-contraparte", "venta-contraparte");
+  const filtrados = AppState.personas.filter((p) => p.rol === rolEsperado);
+  select.innerHTML = "";
+
+  if (filtrados.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent =
+      rolEsperado === "productor"
+        ? "Sin productores registrados en el padrón"
+        : "Sin compradores registrados en el padrón";
+    select.appendChild(opt);
+    return;
+  }
+
+  filtrados.forEach((p) => {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = `${p.nombre} (${p.zonaAuto || AppState.gps.zona})`;
+    select.appendChild(opt);
+  });
 }
 
 function renderSelectsProductos() {
-  const selects = [
-    document.getElementById("compra-producto"),
-    document.getElementById("venta-producto")
-  ];
-
-  selects.forEach((sel) => {
-    if (!sel) return;
+  const sel = document.getElementById("op-producto");
+  if (sel) {
     sel.innerHTML = "";
     AppState.productos.forEach((prod) => {
       const opt = document.createElement("option");
@@ -59,326 +64,246 @@ function renderSelectsProductos() {
           : `${prod.nombre} [Unidad Estándar]`;
       sel.appendChild(opt);
     });
-  });
+  }
 
-  ajustarCamposProducto("compra");
-  ajustarCamposProducto("venta");
+  ajustarCamposProductoOperacion();
   renderListaProductosModal();
 }
 
-function ajustarCamposProducto(prefijo) {
-  const prodId = document.getElementById(`${prefijo}-producto`)?.value;
+function ajustarCamposProductoOperacion() {
+  const prodId = document.getElementById("op-producto")?.value;
   const prod = getProductoById(prodId);
   const esPesoVariable = prod && prod.modalidad === "peso_variable";
 
-  const aeroPanel = document.getElementById(`${prefijo}-aeropuerto-panel`);
+  const aeroPanel = document.getElementById("op-aeropuerto-panel");
   if (aeroPanel) {
     aeroPanel.style.display = esPesoVariable ? "block" : "none";
   }
 
-  const precioInput = document.getElementById(`${prefijo}-precio-unitario`);
+  const precioInput = document.getElementById("op-precio-unitario");
   if (precioInput && Number(prod?.precioRef || 0) > 0 && Number(precioInput.value || 0) === 0) {
     precioInput.value = prod.precioRef;
   }
 
-  calcularTotalOperacion(prefijo);
+  calcularTotalOperacion();
 }
 
-function renderChipsPesos(prefijo, arr) {
-  const listEl = document.getElementById(`${prefijo}-pesos-list`);
+function renderChipsPesosOperacion() {
+  const listEl = document.getElementById("op-pesos-list");
   if (!listEl) return;
   listEl.innerHTML = "";
 
-  arr.forEach((kg, idx) => {
+  OperacionDraft.opPesos.forEach((kg, idx) => {
     const chip = document.createElement("span");
     chip.className = "piece-chip";
     chip.innerHTML = `Paño #${idx + 1}: ${kg.toFixed(2)} kg <button type="button" aria-label="Quitar">×</button>`;
     chip.querySelector("button").addEventListener("click", () => {
-      arr.splice(idx, 1);
-      renderChipsPesos(prefijo, arr);
-      calcularTotalOperacion(prefijo);
+      OperacionDraft.opPesos.splice(idx, 1);
+      renderChipsPesosOperacion();
+      calcularTotalOperacion();
     });
     listEl.appendChild(chip);
   });
 
-  const sumaKg = arr.reduce((a, b) => a + b, 0);
-  const countEl = document.getElementById(`${prefijo}-aero-count`);
-  const kgEl = document.getElementById(`${prefijo}-aero-kg`);
-  if (countEl) countEl.textContent = String(arr.length);
+  const sumaKg = OperacionDraft.opPesos.reduce((a, b) => a + b, 0);
+  const countEl = document.getElementById("op-aero-count");
+  const kgEl = document.getElementById("op-aero-kg");
+  if (countEl) countEl.textContent = String(OperacionDraft.opPesos.length);
   if (kgEl) kgEl.textContent = sumaKg.toFixed(2);
 }
 
-function calcularTotalOperacion(prefijo) {
-  const pesos = prefijo === "compra" ? OperacionDraft.compraPesos : OperacionDraft.ventaPesos;
-  const sumaKg = pesos.reduce((a, b) => a + b, 0);
-  const tarifaKg = Number(document.getElementById(`${prefijo}-tarifa-kg-input`)?.value || 0);
-  const precioUnit = Number(document.getElementById(`${prefijo}-precio-unitario`)?.value || 0);
-  const unidades = Number(document.getElementById(`${prefijo}-unidades-fijas`)?.value || 0);
+function calcularTotalOperacion() {
+  const sumaKg = OperacionDraft.opPesos.reduce((a, b) => a + b, 0);
+  const tarifaKg = Number(document.getElementById("op-tarifa-kg-input")?.value || 0);
+  const precioUnit = Number(document.getElementById("op-precio-unitario")?.value || 0);
+  const unidades = Number(document.getElementById("op-unidades-fijas")?.value || 0);
 
   const subtotalKg = sumaKg * tarifaKg;
   const subtotalUnidades = unidades * precioUnit;
   const total = subtotalKg + subtotalUnidades;
 
-  const aeroTotalEl = document.getElementById(`${prefijo}-aero-total`);
+  const aeroTotalEl = document.getElementById("op-aero-total");
   if (aeroTotalEl) aeroTotalEl.textContent = fmtMoney(subtotalKg);
 
-  const totalDisplay = document.getElementById(`${prefijo}-total-display`);
+  const totalDisplay = document.getElementById("op-total-display");
   if (totalDisplay) totalDisplay.textContent = fmtMoney(total);
 
-  return { total, sumaKg, unidades, pesos: [...pesos] };
+  return { total, sumaKg, unidades, pesos: [...OperacionDraft.opPesos] };
 }
 
-// EVENTOS DE COMPRAS
-function initComprasEvents() {
-  document.getElementById("compra-tipo-contraparte")?.addEventListener("change", () => {
-    renderSelectsContrapartes();
+function initOperacionesEvents() {
+  document.getElementById("op-tipo")?.addEventListener("change", () => {
+    renderSelectContraparteOperacion();
   });
 
-  document.getElementById("compra-producto")?.addEventListener("change", () => {
-    ajustarCamposProducto("compra");
+  document.getElementById("op-producto")?.addEventListener("change", () => {
+    ajustarCamposProductoOperacion();
   });
 
-  ["compra-tarifa-kg-input", "compra-precio-unitario", "compra-unidades-fijas"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("input", () => calcularTotalOperacion("compra"));
+  ["op-tarifa-kg-input", "op-precio-unitario", "op-unidades-fijas"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", calcularTotalOperacion);
   });
 
-  document.getElementById("btn-compra-add-peso")?.addEventListener("click", () => {
-    const input = document.getElementById("compra-peso-input");
+  document.getElementById("btn-op-add-peso")?.addEventListener("click", () => {
+    const input = document.getElementById("op-peso-input");
     const val = parseFloat(input.value);
     if (!isNaN(val) && val > 0) {
-      OperacionDraft.compraPesos.push(val);
+      OperacionDraft.opPesos.push(val);
       input.value = "";
       input.focus();
-      renderChipsPesos("compra", OperacionDraft.compraPesos);
-      calcularTotalOperacion("compra");
+      renderChipsPesosOperacion();
+      calcularTotalOperacion();
     }
   });
 
-  document.getElementById("btn-compra-clear-pesos")?.addEventListener("click", () => {
-    OperacionDraft.compraPesos = [];
-    renderChipsPesos("compra", OperacionDraft.compraPesos);
-    calcularTotalOperacion("compra");
+  document.getElementById("btn-op-clear-pesos")?.addEventListener("click", () => {
+    OperacionDraft.opPesos = [];
+    renderChipsPesosOperacion();
+    calcularTotalOperacion();
   });
 
-  document.getElementById("btn-guardar-compra")?.addEventListener("click", () => {
-    const contraparteId = document.getElementById("compra-contraparte")?.value;
-    const persona = getPersonaById(contraparteId);
-    const prod = getProductoById(document.getElementById("compra-producto")?.value);
-    const fecha = document.getElementById("compra-fecha")?.value || hoyISO();
-    const calc = calcularTotalOperacion("compra");
+  document.getElementById("btn-guardar-operacion")?.addEventListener("click", () => {
+    const tipoOp = document.getElementById("op-tipo")?.value || "compra";
+    const persona = getPersonaById(document.getElementById("op-contraparte")?.value);
+    const prod = getProductoById(document.getElementById("op-producto")?.value);
+    const fecha = document.getElementById("op-fecha")?.value || hoyISO();
+    const calc = calcularTotalOperacion();
 
     if (!persona) {
-      alert("Seleccione una contraparte registrada en el padrón.");
-      return;
-    }
-    if (calc.total <= 0) {
-      alert("Ingrese paños pesados o unidades/precio antes de guardar la compra.");
+      alert(
+        tipoOp === "compra"
+          ? "Seleccione un productor registrado en el padrón."
+          : "Seleccione un comprador registrado en el padrón."
+      );
       return;
     }
 
-    const registro = {
-      id: uid("cmp"),
-      fecha,
-      contraparteId: persona.id,
-      contraparteNombre: persona.nombre,
-      rolContraparte: persona.rol,
-      productoId: prod.id,
-      productoNombre: prod.nombre,
-      pesos: calc.pesos,
-      kgTotales: calc.sumaKg,
-      unidades: calc.unidades,
-      total: calc.total,
-      gps: { ...AppState.gps }
-    };
+    if (calc.total <= 0) {
+      alert("Ingrese paños pesados o unidades con precio/costo antes de guardar.");
+      return;
+    }
 
     persona.zonaAuto = AppState.gps.zona;
     persona.lat = AppState.gps.lat;
     persona.lng = AppState.gps.lng;
 
-    AppState.compras.unshift(registro);
-    OperacionDraft.compraPesos = [];
-    renderChipsPesos("compra", []);
-    document.getElementById("compra-unidades-fijas").value = "0";
-    calcularTotalOperacion("compra");
+    if (tipoOp === "compra") {
+      const registro = {
+        id: uid("cmp"),
+        tipoOp: "compra",
+        fecha,
+        contraparteId: persona.id,
+        contraparteNombre: persona.nombre,
+        rolContraparte: "productor",
+        productoId: prod.id,
+        productoNombre: prod.nombre,
+        pesos: calc.pesos,
+        kgTotales: calc.sumaKg,
+        unidades: calc.unidades,
+        total: calc.total,
+        gps: { ...AppState.gps }
+      };
+      AppState.compras.unshift(registro);
+      apiCall({ action: "saveCompra", registro });
+    } else {
+      const ordenRaw = document.getElementById("op-orden")?.value.trim();
+      const orden = ordenRaw || `OD-${String(AppState.ventas.length + 1).padStart(4, "0")}`;
+      const registro = {
+        id: uid("vta"),
+        tipoOp: "venta",
+        ordenDespacho: orden,
+        fecha,
+        contraparteId: persona.id,
+        contraparteNombre: persona.nombre,
+        rolContraparte: "comprador",
+        productoId: prod.id,
+        productoNombre: prod.nombre,
+        pesos: calc.pesos,
+        kgTotales: calc.sumaKg,
+        unidades: calc.unidades,
+        total: calc.total,
+        gps: { ...AppState.gps }
+      };
+      AppState.ventas.unshift(registro);
+      apiCall({ action: "saveVenta", registro });
+    }
+
+    OperacionDraft.opPesos = [];
+    renderChipsPesosOperacion();
+    document.getElementById("op-orden").value = "";
+    document.getElementById("op-unidades-fijas").value = "0";
+    calcularTotalOperacion();
 
     saveState();
     renderTodo();
-    apiCall({ action: "saveCompra", registro });
   });
 
-  document.getElementById("btn-filtrar-compras")?.addEventListener("click", renderCompras);
-  document.getElementById("btn-limpiar-filtro-compras")?.addEventListener("click", () => {
-    document.getElementById("compras-desde").value = "";
-    document.getElementById("compras-hasta").value = "";
-    renderCompras();
+  document.getElementById("btn-filtrar-op")?.addEventListener("click", renderOperaciones);
+  document.getElementById("btn-limpiar-filtro-op")?.addEventListener("click", () => {
+    document.getElementById("op-filtro-tipo").value = "todos";
+    document.getElementById("op-desde").value = "";
+    document.getElementById("op-hasta").value = "";
+    renderOperaciones();
   });
 }
 
-function renderCompras() {
-  const tbody = document.getElementById("compras-tbody");
+function renderOperaciones() {
+  const tbody = document.getElementById("operaciones-tbody");
   if (!tbody) return;
 
-  const desde = document.getElementById("compras-desde")?.value || "";
-  const hasta = document.getElementById("compras-hasta")?.value || "";
+  const filtroTipo = document.getElementById("op-filtro-tipo")?.value || "todos";
+  const desde = document.getElementById("op-desde")?.value || "";
+  const hasta = document.getElementById("op-hasta")?.value || "";
 
-  const lista = AppState.compras.filter((c) => {
-    if (desde && c.fecha < desde) return false;
-    if (hasta && c.fecha > hasta) return false;
+  const combinadas = [
+    ...AppState.compras.map((c) => ({ ...c, tipoOp: "compra" })),
+    ...AppState.ventas.map((v) => ({ ...v, tipoOp: "venta" }))
+  ].filter((item) => {
+    if (filtroTipo !== "todos" && item.tipoOp !== filtroTipo) return false;
+    if (desde && item.fecha < desde) return false;
+    if (hasta && item.fecha > hasta) return false;
     return true;
   });
 
+  combinadas.sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
+
   tbody.innerHTML = "";
-  lista.forEach((c) => {
-    const tr = document.createElement("tr");
-    const detallePartes = [];
-    if (c.pesos && c.pesos.length > 0) {
-      detallePartes.push(`${c.pesos.length} paños (${c.kgTotales.toFixed(2)} kg)`);
-    }
-    if (c.unidades > 0) {
-      detallePartes.push(`${c.unidades} und.`);
-    }
-
-    tr.innerHTML = `
-      <td>${c.fecha}</td>
-      <td>${c.contraparteNombre} <small>(${c.rolContraparte})</small></td>
-      <td>${c.productoNombre}</td>
-      <td>${detallePartes.join(" · ") || "—"}</td>
-      <td><strong>${fmtMoney(c.total)}</strong></td>
-      <td>
-        <button type="button" class="btn-secondary btn-reclamo-op">Reclamo</button>
-        <button type="button" class="btn-danger-outline btn-del-compra">Eliminar</button>
-      </td>
-    `;
-
-    tr.querySelector(".btn-reclamo-op").addEventListener("click", () => {
-      abrirReclamoRapido("compra", c.id, `Compra #${c.id.slice(-4)} — ${c.contraparteNombre}`);
-    });
-
-    tr.querySelector(".btn-del-compra").addEventListener("click", () => {
-      if (confirm("¿Eliminar este registro de compra?")) {
-        AppState.compras = AppState.compras.filter((x) => x.id !== c.id);
-        saveState();
-        renderTodo();
-      }
-    });
-
-    tbody.appendChild(tr);
-  });
-}
-
-// EVENTOS DE VENTAS / ORDEN DE DESPACHO
-function initVentasEvents() {
-  document.getElementById("venta-tipo-contraparte")?.addEventListener("change", () => {
-    renderSelectsContrapartes();
-  });
-
-  document.getElementById("venta-producto")?.addEventListener("change", () => {
-    ajustarCamposProducto("venta");
-  });
-
-  ["venta-tarifa-kg-input", "venta-precio-unitario", "venta-unidades-fijas"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("input", () => calcularTotalOperacion("venta"));
-  });
-
-  document.getElementById("btn-venta-add-peso")?.addEventListener("click", () => {
-    const input = document.getElementById("venta-peso-input");
-    const val = parseFloat(input.value);
-    if (!isNaN(val) && val > 0) {
-      OperacionDraft.ventaPesos.push(val);
-      input.value = "";
-      input.focus();
-      renderChipsPesos("venta", OperacionDraft.ventaPesos);
-      calcularTotalOperacion("venta");
-    }
-  });
-
-  document.getElementById("btn-venta-clear-pesos")?.addEventListener("click", () => {
-    OperacionDraft.ventaPesos = [];
-    renderChipsPesos("venta", OperacionDraft.ventaPesos);
-    calcularTotalOperacion("venta");
-  });
-
-  document.getElementById("btn-guardar-venta")?.addEventListener("click", () => {
-    const ordenRaw = document.getElementById("venta-orden")?.value.trim();
-    const orden = ordenRaw || `OD-${String(AppState.ventas.length + 1).padStart(4, "0")}`;
-    const persona = getPersonaById(document.getElementById("venta-contraparte")?.value);
-    const prod = getProductoById(document.getElementById("venta-producto")?.value);
-    const fecha = document.getElementById("venta-fecha")?.value || hoyISO();
-    const calc = calcularTotalOperacion("venta");
-
-    if (!persona) {
-      alert("Seleccione una contraparte registrada en el padrón.");
-      return;
-    }
-    if (calc.total <= 0) {
-      alert("Cargue paños o unidades con precio antes de registrar la Orden de Despacho.");
-      return;
-    }
-
-    const registro = {
-      id: uid("vta"),
-      ordenDespacho: orden,
-      fecha,
-      contraparteId: persona.id,
-      contraparteNombre: persona.nombre,
-      rolContraparte: persona.rol,
-      productoId: prod.id,
-      productoNombre: prod.nombre,
-      pesos: calc.pesos,
-      kgTotales: calc.sumaKg,
-      unidades: calc.unidades,
-      total: calc.total,
-      gps: { ...AppState.gps }
-    };
-
-    persona.zonaAuto = AppState.gps.zona;
-    persona.lat = AppState.gps.lat;
-    persona.lng = AppState.gps.lng;
-
-    AppState.ventas.unshift(registro);
-    OperacionDraft.ventaPesos = [];
-    renderChipsPesos("venta", []);
-    document.getElementById("venta-orden").value = "";
-    document.getElementById("venta-unidades-fijas").value = "0";
-    calcularTotalOperacion("venta");
-
-    saveState();
-    renderTodo();
-    apiCall({ action: "saveVenta", registro });
-  });
-}
-
-function renderVentas() {
-  const tbody = document.getElementById("ventas-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  AppState.ventas.forEach((v) => {
-    const tr = document.createElement("tr");
+  combinadas.forEach((item) => {
+    const esVenta = item.tipoOp === "venta";
+    const refTexto = esVenta ? `Orden ${item.ordenDespacho || "OD"}` : "Compra";
     const detalle = [];
-    if (v.pesos && v.pesos.length > 0) detalle.push(`${v.pesos.length} paños (${v.kgTotales.toFixed(2)} kg)`);
-    if (v.unidades > 0) detalle.push(`${v.unidades} und.`);
+    if (item.pesos && item.pesos.length > 0) {
+      detalle.push(`${item.pesos.length} paños (${Number(item.kgTotales || 0).toFixed(2)} kg)`);
+    }
+    if (Number(item.unidades || 0) > 0) {
+      detalle.push(`${item.unidades} und.`);
+    }
 
+    const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><strong>${v.ordenDespacho}</strong></td>
-      <td>${v.fecha}</td>
-      <td>${v.contraparteNombre}</td>
-      <td>${v.productoNombre}</td>
+      <td>${item.fecha}</td>
+      <td><span class="semaforo ${esVenta ? "semaforo-verde" : "semaforo-amarillo"}">${refTexto}</span></td>
+      <td>${item.contraparteNombre}</td>
+      <td>${item.productoNombre}</td>
       <td>${detalle.join(" · ") || "—"}</td>
-      <td><strong>${fmtMoney(v.total)}</strong></td>
+      <td><strong>${fmtMoney(item.total)}</strong></td>
       <td>
         <button type="button" class="btn-secondary btn-reclamo-op">Reclamo</button>
-        <button type="button" class="btn-danger-outline btn-del-venta">Eliminar</button>
+        <button type="button" class="btn-danger-outline btn-del-op">Eliminar</button>
       </td>
     `;
 
     tr.querySelector(".btn-reclamo-op").addEventListener("click", () => {
-      abrirReclamoRapido("venta", v.id, `Orden ${v.ordenDespacho} — ${v.contraparteNombre}`);
+      abrirReclamoRapido(item.tipoOp, item.id, `${refTexto} — ${item.contraparteNombre}`);
     });
 
-    tr.querySelector(".btn-del-venta").addEventListener("click", () => {
-      if (confirm("¿Eliminar esta Orden de Despacho?")) {
-        AppState.ventas = AppState.ventas.filter((x) => x.id !== v.id);
+    tr.querySelector(".btn-del-op").addEventListener("click", () => {
+      if (confirm("¿Eliminar este registro de operación?")) {
+        if (esVenta) {
+          AppState.ventas = AppState.ventas.filter((x) => x.id !== item.id);
+        } else {
+          AppState.compras = AppState.compras.filter((x) => x.id !== item.id);
+        }
         saveState();
         renderTodo();
       }
@@ -388,7 +313,7 @@ function renderVentas() {
   });
 }
 
-// GASTOS CON FILTRO DESDE - HASTA
+// GASTOS Y BALANCE (FUSIONADO)
 function initGastosEvents() {
   document.getElementById("form-gasto")?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -407,29 +332,86 @@ function initGastosEvents() {
     apiCall({ action: "saveGasto", item });
   });
 
-  document.getElementById("btn-filtrar-gastos")?.addEventListener("click", renderGastos);
+  document.getElementById("btn-filtrar-gastos")?.addEventListener("click", renderBalanceYGastos);
   document.getElementById("btn-limpiar-filtro-gastos")?.addEventListener("click", () => {
     document.getElementById("gastos-desde").value = "";
     document.getElementById("gastos-hasta").value = "";
-    renderGastos();
+    renderBalanceYGastos();
   });
 }
 
-function renderGastos() {
+function renderBalanceYGastos() {
+  const totalCompras = AppState.compras.reduce((a, b) => a + Number(b.total || 0), 0);
+  const totalVentas = AppState.ventas.reduce((a, b) => a + Number(b.total || 0), 0);
+  const totalGastos = AppState.gastos.reduce((a, b) => a + Number(b.monto || 0), 0);
+  const totalReclamos = AppState.reclamos.reduce((a, b) => a + Number(b.monto || 0), 0);
+
+  const balanceNeto = totalVentas - totalCompras - totalGastos - totalReclamos;
+
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = fmtMoney(val);
+  };
+
+  setTxt("kpi-ventas", totalVentas);
+  setTxt("kpi-compras", totalCompras);
+  setTxt("kpi-gastos", totalGastos + totalReclamos);
+  setTxt("kpi-balance", balanceNeto);
+
+  const mesActual = hoyISO().slice(0, 7);
+
+  const mapProd = {};
+  AppState.compras
+    .filter((c) => (c.fecha || "").startsWith(mesActual))
+    .forEach((c) => {
+      mapProd[c.contraparteNombre] = (mapProd[c.contraparteNombre] || 0) + Number(c.total || 0);
+    });
+
+  const topProd = Object.entries(mapProd)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+
+  const ulProd = document.getElementById("top5-productores");
+  if (ulProd) {
+    ulProd.innerHTML =
+      topProd.length > 0
+        ? topProd.map(([nom, tot]) => `<li><strong>${nom}</strong> — ${fmtMoney(tot)}</li>`).join("")
+        : `<li>Sin compras registradas este mes.</li>`;
+  }
+
+  const mapComp = {};
+  AppState.ventas
+    .filter((v) => (v.fecha || "").startsWith(mesActual))
+    .forEach((v) => {
+      mapComp[v.contraparteNombre] = (mapComp[v.contraparteNombre] || 0) + Number(v.total || 0);
+    });
+
+  const topComp = Object.entries(mapComp)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+
+  const ulComp = document.getElementById("top5-compradores");
+  if (ulComp) {
+    ulComp.innerHTML =
+      topComp.length > 0
+        ? topComp.map(([nom, tot]) => `<li><strong>${nom}</strong> — ${fmtMoney(tot)}</li>`).join("")
+        : `<li>Sin órdenes de despacho este mes.</li>`;
+  }
+
   const tbody = document.getElementById("gastos-tbody");
   if (!tbody) return;
 
   const desde = document.getElementById("gastos-desde")?.value || "";
   const hasta = document.getElementById("gastos-hasta")?.value || "";
 
-  const lista = AppState.gastos.filter((g) => {
+  const listaGastos = AppState.gastos.filter((g) => {
     if (desde && g.fecha < desde) return false;
     if (hasta && g.fecha > hasta) return false;
     return true;
   });
 
   tbody.innerHTML = "";
-  lista.forEach((g) => {
+  listaGastos.forEach((g) => {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td>${g.fecha}</td>
@@ -453,7 +435,7 @@ function initPersonasEvents() {
   document.getElementById("form-persona")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const nombre = document.getElementById("persona-nombre").value.trim();
-    const rol = document.getElementById("persona-rol").value; // Solo 'productor' o 'comprador'
+    const rol = document.getElementById("persona-rol").value;
     const telefono = document.getElementById("persona-telefono").value.trim();
     const pin = document.getElementById("persona-pin").value.trim();
 
@@ -512,7 +494,6 @@ function renderPersonas() {
   });
 }
 
-// MODAL DE TIPOS DE PRODUCTO
 function initProductosModal() {
   const modal = document.getElementById("modal-productos");
   document.getElementById("btn-open-product-manager")?.addEventListener("click", () => {
@@ -555,7 +536,6 @@ function renderListaProductosModal() {
   });
 }
 
-// VEHÍCULOS CON POSTURA ASEGURADORA
 function initVehiculosEvents() {
   document.getElementById("form-vehiculo")?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -610,8 +590,7 @@ function renderVehiculos() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  initComprasEvents();
-  initVentasEvents();
+  initOperacionesEvents();
   initGastosEvents();
   initPersonasEvents();
   initProductosModal();
