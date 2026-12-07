@@ -1,10 +1,19 @@
 const OperacionDraft = {
-  opPesos: [],
+  opPiezas: [],
+  fotoBase64: "",
   reclamoPesos: []
 };
 
+function getTasaDiaActual() {
+  const val = Number(document.getElementById("op-tasa-dia")?.value || AppState.tasaDia || CONFIG.TASA_DEFECTO);
+  return val > 0 ? val : CONFIG.TASA_DEFECTO;
+}
+
 function getProductoById(id) {
-  return AppState.productos.find((p) => p.id === id) || AppState.productos[0];
+  return (
+    AppState.productos.find((p) => p.id === id || p.nombre === id) ||
+    AppState.productos[0]
+  );
 }
 
 function getPersonaById(id) {
@@ -51,114 +60,280 @@ function renderSelectContraparteOperacion() {
   });
 }
 
+function renderFiltroContraparteHistorial() {
+  const sel = document.getElementById("op-filtro-contraparte");
+  if (!sel) return;
+
+  const prevVal = sel.value || "todos";
+  sel.innerHTML = `<option value="todos">Todos (Productor / Comprador)</option>`;
+
+  AppState.personas.forEach((p) => {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.dataset.nombre = p.nombre;
+    opt.textContent = `${p.rol === "comprador" ? "Comprador" : "Productor"}: ${p.nombre}`;
+    sel.appendChild(opt);
+  });
+
+  if (Array.from(sel.options).some((o) => o.value === prevVal)) {
+    sel.value = prevVal;
+  }
+}
+
+function abrirPestanaProductos() {
+  document.querySelector('.nav-btn[data-tab="productos"]')?.click();
+  setTimeout(() => {
+    document.getElementById("prod-cat-nombre")?.focus();
+  }, 100);
+}
+
 function renderSelectsProductos() {
   const sel = document.getElementById("op-producto");
   if (sel) {
+    const prev = sel.value;
     sel.innerHTML = "";
+
     AppState.productos.forEach((prod) => {
       const opt = document.createElement("option");
       opt.value = prod.id;
-      opt.textContent =
-        prod.modalidad === "peso_variable"
-          ? `${prod.nombre} [Paños / Peso Variable]`
-          : `${prod.nombre} [Unidad Estándar]`;
+      const und = prod.unidadMedida || (prod.modalidad === "peso_variable" ? "paño" : "unidad");
+      opt.textContent = `${prod.nombre} (${und})`;
       sel.appendChild(opt);
     });
+
+    const optPlus = document.createElement("option");
+    optPlus.value = "__ADD_NEW__";
+    optPlus.textContent = "+ Agregar nuevo producto...";
+    sel.appendChild(optPlus);
+
+    if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+      sel.value = prev;
+    }
   }
 
+  renderSelectUnidadesMedida();
   ajustarCamposProductoOperacion();
-  renderListaProductosModal();
+}
+
+function renderSelectUnidadesMedida() {
+  const selUnidad = document.getElementById("prod-cat-unidad");
+  if (!selUnidad) return;
+
+  const prev = selUnidad.value;
+  selUnidad.innerHTML = "";
+
+  AppState.unidadesMedida.forEach((u) => {
+    const opt = document.createElement("option");
+    opt.value = u;
+    opt.textContent = u;
+    selUnidad.appendChild(opt);
+  });
+
+  if (prev && Array.from(selUnidad.options).some((o) => o.value === prev)) {
+    selUnidad.value = prev;
+  }
 }
 
 function ajustarCamposProductoOperacion() {
-  const prodId = document.getElementById("op-producto")?.value;
-  const prod = getProductoById(prodId);
-  const esPesoVariable = prod && prod.modalidad === "peso_variable";
-
-  const aeroPanel = document.getElementById("op-aeropuerto-panel");
-  if (aeroPanel) {
-    aeroPanel.style.display = esPesoVariable ? "block" : "none";
+  const sel = document.getElementById("op-producto");
+  if (sel && sel.value === "__ADD_NEW__") {
+    sel.value = AppState.productos[0]?.id || "";
+    abrirPestanaProductos();
+    return;
   }
 
-  const precioInput = document.getElementById("op-precio-unitario");
-  if (precioInput && Number(prod?.precioRef || 0) > 0 && Number(precioInput.value || 0) === 0) {
-    precioInput.value = prod.precioRef;
+  const tipoOp = document.getElementById("op-tipo")?.value || "compra";
+  const prod = getProductoById(sel?.value);
+  const esPesoVariable = prod && prod.modalidad === "peso_variable";
+
+  const piezasPanel = document.getElementById("op-piezas-panel");
+  if (piezasPanel) {
+    piezasPanel.style.display = esPesoVariable ? "block" : "none";
+  }
+
+  const precioUnitInput = document.getElementById("op-precio-unitario");
+  const piezaCompraInput = document.getElementById("op-pieza-precio-compra");
+  const piezaVentaInput = document.getElementById("op-pieza-precio-venta");
+
+  const refUsd =
+    tipoOp === "compra"
+      ? Number(prod?.precioCompraUsd || prod?.precioRef || 0)
+      : Number(prod?.precioVentaUsd || prod?.precioRef || 0);
+
+  if (precioUnitInput && refUsd > 0) {
+    precioUnitInput.value = refUsd.toFixed(2);
+  }
+  if (piezaCompraInput && Number(prod?.precioCompraUsd || 0) > 0 && !piezaCompraInput.value) {
+    piezaCompraInput.placeholder = `Compra ($ ref: ${Number(prod.precioCompraUsd).toFixed(2)})`;
+  }
+  if (piezaVentaInput && Number(prod?.precioVentaUsd || 0) > 0 && !piezaVentaInput.value) {
+    piezaVentaInput.placeholder = `Venta ($ ref: ${Number(prod.precioVentaUsd).toFixed(2)})`;
   }
 
   calcularTotalOperacion();
 }
 
-function renderChipsPesosOperacion() {
+function renderChipsPiezasOperacion() {
   const listEl = document.getElementById("op-pesos-list");
   if (!listEl) return;
   listEl.innerHTML = "";
 
-  OperacionDraft.opPesos.forEach((kg, idx) => {
+  OperacionDraft.opPiezas.forEach((pz, idx) => {
     const chip = document.createElement("span");
     chip.className = "piece-chip";
-    chip.innerHTML = `Paño #${idx + 1}: ${kg.toFixed(2)} kg <button type="button" aria-label="Quitar">×</button>`;
+    chip.innerHTML = `
+      Paño/Pieza #${idx + 1}: ${pz.kg.toFixed(2)} kg · C: $${pz.precioCompraUsd.toFixed(2)} / V: $${pz.precioVentaUsd.toFixed(2)}
+      <button type="button" aria-label="Quitar">×</button>
+    `;
     chip.querySelector("button").addEventListener("click", () => {
-      OperacionDraft.opPesos.splice(idx, 1);
-      renderChipsPesosOperacion();
+      OperacionDraft.opPiezas.splice(idx, 1);
+      renderChipsPiezasOperacion();
       calcularTotalOperacion();
     });
     listEl.appendChild(chip);
   });
 
-  const sumaKg = OperacionDraft.opPesos.reduce((a, b) => a + b, 0);
+  const sumaKg = OperacionDraft.opPiezas.reduce((a, b) => a + b.kg, 0);
   const countEl = document.getElementById("op-aero-count");
   const kgEl = document.getElementById("op-aero-kg");
-  if (countEl) countEl.textContent = String(OperacionDraft.opPesos.length);
+  if (countEl) countEl.textContent = String(OperacionDraft.opPiezas.length);
   if (kgEl) kgEl.textContent = sumaKg.toFixed(2);
 }
 
 function calcularTotalOperacion() {
-  const sumaKg = OperacionDraft.opPesos.reduce((a, b) => a + b, 0);
-  const tarifaKg = Number(document.getElementById("op-tarifa-kg-input")?.value || 0);
-  const precioUnit = Number(document.getElementById("op-precio-unitario")?.value || 0);
+  const tipoOp = document.getElementById("op-tipo")?.value || "compra";
+  const tasa = getTasaDiaActual();
+  const precioRefUnit = Number(document.getElementById("op-precio-unitario")?.value || 0);
   const unidades = Number(document.getElementById("op-unidades-fijas")?.value || 0);
+  const pesoRecepcionRaw = document.getElementById("op-peso-recepcion")?.value;
 
-  const subtotalKg = sumaKg * tarifaKg;
-  const subtotalUnidades = unidades * precioUnit;
-  const total = subtotalKg + subtotalUnidades;
+  const sumaKgPiezas = OperacionDraft.opPiezas.reduce((a, b) => a + b.kg, 0);
+  const pesoEfectivoKg =
+    pesoRecepcionRaw !== "" && pesoRecepcionRaw !== undefined && Number(pesoRecepcionRaw) >= 0
+      ? Number(pesoRecepcionRaw)
+      : sumaKgPiezas;
 
+  const mermaAutoKg =
+    sumaKgPiezas > 0 && pesoEfectivoKg < sumaKgPiezas
+      ? Number((sumaKgPiezas - pesoEfectivoKg).toFixed(2))
+      : 0;
+
+  let totalUsd = 0;
+
+  if (OperacionDraft.opPiezas.length > 0) {
+    const factorRecepcion = sumaKgPiezas > 0 ? pesoEfectivoKg / sumaKgPiezas : 1;
+    totalUsd = OperacionDraft.opPiezas.reduce((acc, pz) => {
+      const kgAjustado = pz.kg * factorRecepcion;
+      const precioPieza = tipoOp === "compra" ? pz.precioCompraUsd : pz.precioVentaUsd;
+      const precioFinal = precioPieza > 0 ? precioPieza : precioRefUnit;
+      return acc + kgAjustado * precioFinal;
+    }, 0);
+  } else {
+    totalUsd = pesoEfectivoKg * precioRefUnit + unidades * precioRefUnit;
+  }
+
+  const totalBs = totalUsd * tasa;
+
+  const mermaAutoEl = document.getElementById("op-merma-auto-kg");
   const aeroTotalEl = document.getElementById("op-aero-total");
-  if (aeroTotalEl) aeroTotalEl.textContent = fmtMoney(subtotalKg);
+  const totalBsEl = document.getElementById("op-total-bs");
+  const totalUsdEl = document.getElementById("op-total-display");
+  const tasaMostradaEl = document.getElementById("op-tasa-mostrada");
 
-  const totalDisplay = document.getElementById("op-total-display");
-  if (totalDisplay) totalDisplay.textContent = fmtMoney(total);
+  if (mermaAutoEl) mermaAutoEl.textContent = `${mermaAutoKg.toFixed(2)} kg`;
+  if (aeroTotalEl) aeroTotalEl.textContent = fmtUSD(totalUsd);
+  if (totalBsEl) totalBsEl.textContent = fmtBs(totalBs);
+  if (totalUsdEl) totalUsdEl.textContent = fmtUSD(totalUsd);
+  if (tasaMostradaEl) tasaMostradaEl.textContent = `${fmtMoney(tasa)} Bs. / $`;
 
-  return { total, sumaKg, unidades, pesos: [...OperacionDraft.opPesos] };
+  return {
+    totalUsd: Number(totalUsd.toFixed(2)),
+    totalBs: Number(totalBs.toFixed(2)),
+    tasa,
+    sumaKgPiezas: Number(sumaKgPiezas.toFixed(2)),
+    pesoEfectivoKg: Number(pesoEfectivoKg.toFixed(2)),
+    mermaAutoKg,
+    unidades,
+    piezas: OperacionDraft.opPiezas.map((p) => ({ ...p }))
+  };
 }
 
 function initOperacionesEvents() {
+  document.getElementById("btn-op-add-producto")?.addEventListener("click", abrirPestanaProductos);
+
   document.getElementById("op-tipo")?.addEventListener("change", () => {
     renderSelectContraparteOperacion();
-  });
-
-  document.getElementById("op-producto")?.addEventListener("change", () => {
     ajustarCamposProductoOperacion();
   });
 
-  ["op-tarifa-kg-input", "op-precio-unitario", "op-unidades-fijas"].forEach((id) => {
+  document.getElementById("op-producto")?.addEventListener("change", ajustarCamposProductoOperacion);
+
+  document.getElementById("op-tasa-dia")?.addEventListener("input", () => {
+    const val = getTasaDiaActual();
+    AppState.tasaDia = val;
+    saveState();
+    calcularTotalOperacion();
+  });
+
+  document.getElementById("op-fecha")?.addEventListener("change", actualizarBadgesCapturaAuto);
+
+  ["op-precio-unitario", "op-unidades-fijas", "op-peso-recepcion"].forEach((id) => {
     document.getElementById(id)?.addEventListener("input", calcularTotalOperacion);
   });
 
-  document.getElementById("btn-op-add-peso")?.addEventListener("click", () => {
-    const input = document.getElementById("op-peso-input");
-    const val = parseFloat(input.value);
-    if (!isNaN(val) && val > 0) {
-      OperacionDraft.opPesos.push(val);
-      input.value = "";
-      input.focus();
-      renderChipsPesosOperacion();
-      calcularTotalOperacion();
+  document.getElementById("op-foto-input")?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      OperacionDraft.fotoBase64 = "";
+      actualizarBadgesCapturaAuto();
+      return;
     }
+    const reader = new FileReader();
+    reader.onload = () => {
+      OperacionDraft.fotoBase64 = String(reader.result || "");
+      actualizarBadgesCapturaAuto();
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("btn-op-add-peso")?.addEventListener("click", () => {
+    const pesoInput = document.getElementById("op-peso-input");
+    const compraInput = document.getElementById("op-pieza-precio-compra");
+    const ventaInput = document.getElementById("op-pieza-precio-venta");
+    const prod = getProductoById(document.getElementById("op-producto")?.value);
+    const refUnit = Number(document.getElementById("op-precio-unitario")?.value || 0);
+
+    const kg = parseFloat(pesoInput.value);
+    if (isNaN(kg) || kg <= 0) {
+      alert("Ingrese un peso válido en kg para la pieza/paño.");
+      return;
+    }
+
+    const precioCompraUsd =
+      compraInput.value !== "" && !isNaN(parseFloat(compraInput.value))
+        ? parseFloat(compraInput.value)
+        : Number(prod?.precioCompraUsd || refUnit || 0);
+
+    const precioVentaUsd =
+      ventaInput.value !== "" && !isNaN(parseFloat(ventaInput.value))
+        ? parseFloat(ventaInput.value)
+        : Number(prod?.precioVentaUsd || refUnit || 0);
+
+    OperacionDraft.opPiezas.push({
+      kg: Number(kg.toFixed(2)),
+      precioCompraUsd: Number(precioCompraUsd.toFixed(2)),
+      precioVentaUsd: Number(precioVentaUsd.toFixed(2))
+    });
+
+    pesoInput.value = "";
+    pesoInput.focus();
+    renderChipsPiezasOperacion();
+    calcularTotalOperacion();
   });
 
   document.getElementById("btn-op-clear-pesos")?.addEventListener("click", () => {
-    OperacionDraft.opPesos = [];
-    renderChipsPesosOperacion();
+    OperacionDraft.opPiezas = [];
+    renderChipsPiezasOperacion();
     calcularTotalOperacion();
   });
 
@@ -178,17 +353,37 @@ function initOperacionesEvents() {
       return;
     }
 
-    if (calc.total <= 0) {
-      alert("Ingrese paños pesados o unidades con precio/costo antes de guardar.");
+    if (calc.totalUsd <= 0) {
+      alert("Ingrese piezas/paños o unidades con su precio antes de guardar.");
       return;
     }
 
-    persona.zonaAuto = AppState.gps.zona;
-    persona.lat = AppState.gps.lat;
-    persona.lng = AppState.gps.lng;
+    const gpsAuto = { ...AppState.gps, ok: true };
+    persona.zonaAuto = gpsAuto.zona;
+    persona.lat = gpsAuto.lat;
+    persona.lng = gpsAuto.lng;
 
-    const kilosTotales = calc.sumaKg > 0 ? calc.sumaKg : calc.unidades;
-    const precioUnitario = kilosTotales > 0 ? Number((calc.total / kilosTotales).toFixed(4)) : 0;
+    const kilosTotales = calc.pesoEfectivoKg > 0 ? calc.pesoEfectivoKg : calc.unidades;
+    const precioUnitarioUsd =
+      kilosTotales > 0 ? Number((calc.totalUsd / kilosTotales).toFixed(4)) : 0;
+    const unidadMedida = prod?.unidadMedida || (prod?.modalidad === "peso_variable" ? "paño" : "unidad");
+
+    let mermaGenerada = null;
+    if (calc.mermaAutoKg > 0) {
+      const costoKg =
+        calc.piezas.length > 0
+          ? calc.piezas.reduce((a, b) => a + b.precioCompraUsd, 0) / calc.piezas.length
+          : Number(prod?.precioCompraUsd || precioUnitarioUsd || 0);
+      mermaGenerada = {
+        id: uid("mrm"),
+        fecha,
+        variedad: prod?.nombre || "Queso Duro",
+        kilosMerma: calc.mermaAutoKg,
+        costoEstimadoUsd: Number((calc.mermaAutoKg * costoKg).toFixed(2)),
+        motivo: "diferencia_pesaje"
+      };
+      AppState.mermas.unshift(mermaGenerada);
+    }
 
     if (tipoOp === "compra") {
       const registro = {
@@ -198,13 +393,19 @@ function initOperacionesEvents() {
         contraparteId: persona.id,
         contraparteNombre: persona.nombre,
         rolContraparte: "productor",
-        productoId: prod.id,
-        productoNombre: prod.nombre,
-        pesos: calc.pesos,
-        kgTotales: calc.sumaKg,
+        productoId: prod?.id || "prod-duro",
+        productoNombre: prod?.nombre || "Queso Duro",
+        unidadMedida,
+        piezas: calc.piezas,
+        pesos: calc.piezas.map((p) => p.kg),
+        kgTotales: calc.pesoEfectivoKg,
+        mermaKg: calc.mermaAutoKg,
         unidades: calc.unidades,
-        total: calc.total,
-        gps: { ...AppState.gps }
+        tasaDia: calc.tasa,
+        totalBs: calc.totalBs,
+        total: calc.totalUsd,
+        fotoUrl: OperacionDraft.fotoBase64 ? "capturada_local" : "",
+        gps: gpsAuto
       };
       AppState.compras.unshift(registro);
       saveState();
@@ -216,17 +417,38 @@ function initOperacionesEvents() {
           fecha_hora: fecha,
           id_productor: persona.id,
           nombre_productor: persona.nombre,
-          variedad: prod.nombre,
+          variedad: prod?.nombre || "Queso Duro",
           kilos: kilosTotales,
-          precio_unitario: precioUnitario,
+          precio_unitario: precioUnitarioUsd,
           moneda: "USD",
-          tasa_cambio: 1,
-          lat: AppState.gps.lat,
-          lng: AppState.gps.lng,
-          notas: JSON.stringify({ pesos: calc.pesos, unidades: calc.unidades, zona: AppState.gps.zona })
+          tasa_cambio: calc.tasa,
+          foto_lote: OperacionDraft.fotoBase64 || "",
+          lat: gpsAuto.lat,
+          lng: gpsAuto.lng,
+          notas: JSON.stringify({
+            unidadMedida,
+            piezas: calc.piezas,
+            pesoRecepcionKg: calc.pesoEfectivoKg,
+            mermaKg: calc.mermaAutoKg,
+            totalBs: calc.totalBs,
+            tasaDia: calc.tasa,
+            gps: gpsAuto
+          })
         }
       });
-      await sincronizarTodo();
+
+      if (mermaGenerada) {
+        await apiCall({
+          action: "registrarMerma",
+          datos: {
+            fecha_hora: fecha,
+            variedad: mermaGenerada.variedad,
+            kilos_merma: mermaGenerada.kilosMerma,
+            motivo: "diferencia_pesaje",
+            notas: `Merma automática por diferencia de peso en compra de ${persona.nombre} (tasa ${calc.tasa} Bs/$)`
+          }
+        });
+      }
     } else {
       const ordenRaw = document.getElementById("op-orden")?.value.trim();
       const orden = ordenRaw || `OD-${String(AppState.ventas.length + 1).padStart(4, "0")}`;
@@ -238,13 +460,19 @@ function initOperacionesEvents() {
         contraparteId: persona.id,
         contraparteNombre: persona.nombre,
         rolContraparte: "comprador",
-        productoId: prod.id,
-        productoNombre: prod.nombre,
-        pesos: calc.pesos,
-        kgTotales: calc.sumaKg,
+        productoId: prod?.id || "prod-duro",
+        productoNombre: prod?.nombre || "Queso Duro",
+        unidadMedida,
+        piezas: calc.piezas,
+        pesos: calc.piezas.map((p) => p.kg),
+        kgTotales: calc.pesoEfectivoKg,
+        mermaKg: calc.mermaAutoKg,
         unidades: calc.unidades,
-        total: calc.total,
-        gps: { ...AppState.gps }
+        tasaDia: calc.tasa,
+        totalBs: calc.totalBs,
+        total: calc.totalUsd,
+        fotoUrl: OperacionDraft.fotoBase64 ? "capturada_local" : "",
+        gps: gpsAuto
       };
       AppState.ventas.unshift(registro);
       saveState();
@@ -257,29 +485,65 @@ function initOperacionesEvents() {
           id_orden_despacho: orden,
           id_comprador: persona.id,
           nombre_comprador: persona.nombre,
-          variedad: prod.nombre,
+          variedad: prod?.nombre || "Queso Duro",
           kilos: kilosTotales,
-          precio_unitario: precioUnitario,
+          precio_unitario: precioUnitarioUsd,
           moneda: "USD",
-          tasa_cambio: 1,
-          lat: AppState.gps.lat,
-          lng: AppState.gps.lng,
-          notas: JSON.stringify({ pesos: calc.pesos, unidades: calc.unidades, zona: AppState.gps.zona })
+          tasa_cambio: calc.tasa,
+          foto_factura: OperacionDraft.fotoBase64 || "",
+          lat: gpsAuto.lat,
+          lng: gpsAuto.lng,
+          notas: JSON.stringify({
+            unidadMedida,
+            piezas: calc.piezas,
+            pesoRecepcionKg: calc.pesoEfectivoKg,
+            mermaKg: calc.mermaAutoKg,
+            totalBs: calc.totalBs,
+            tasaDia: calc.tasa,
+            gps: gpsAuto
+          })
         }
       });
-      await sincronizarTodo();
+
+      if (mermaGenerada) {
+        await apiCall({
+          action: "registrarMerma",
+          datos: {
+            fecha_hora: fecha,
+            variedad: mermaGenerada.variedad,
+            kilos_merma: mermaGenerada.kilosMerma,
+            motivo: "diferencia_pesaje",
+            id_referencia: orden,
+            notas: `Merma automática por diferencia de peso en despacho ${orden} (tasa ${calc.tasa} Bs/$)`
+          }
+        });
+      }
     }
 
-    OperacionDraft.opPesos = [];
-    renderChipsPesosOperacion();
-    document.getElementById("op-orden").value = "";
-    document.getElementById("op-unidades-fijas").value = "0";
+    await sincronizarTodo();
+
+    OperacionDraft.opPiezas = [];
+    OperacionDraft.fotoBase64 = "";
+    const fotoInput = document.getElementById("op-foto-input");
+    if (fotoInput) fotoInput.value = "";
+    const pesoRecep = document.getElementById("op-peso-recepcion");
+    if (pesoRecep) pesoRecep.value = "";
+    const ordenInput = document.getElementById("op-orden");
+    if (ordenInput) ordenInput.value = "";
+    const undInput = document.getElementById("op-unidades-fijas");
+    if (undInput) undInput.value = "0";
+
+    renderChipsPiezasOperacion();
+    actualizarBadgesCapturaAuto();
     calcularTotalOperacion();
   });
 
   document.getElementById("btn-filtrar-op")?.addEventListener("click", renderOperaciones);
+  document.getElementById("op-filtro-contraparte")?.addEventListener("change", renderOperaciones);
+  document.getElementById("op-filtro-tipo")?.addEventListener("change", renderOperaciones);
   document.getElementById("btn-limpiar-filtro-op")?.addEventListener("click", () => {
     document.getElementById("op-filtro-tipo").value = "todos";
+    document.getElementById("op-filtro-contraparte").value = "todos";
     document.getElementById("op-desde").value = "";
     document.getElementById("op-hasta").value = "";
     renderOperaciones();
@@ -291,6 +555,7 @@ function renderOperaciones() {
   if (!tbody) return;
 
   const filtroTipo = document.getElementById("op-filtro-tipo")?.value || "todos";
+  const filtroContraparte = document.getElementById("op-filtro-contraparte")?.value || "todos";
   const desde = document.getElementById("op-desde")?.value || "";
   const hasta = document.getElementById("op-hasta")?.value || "";
 
@@ -299,6 +564,7 @@ function renderOperaciones() {
     ...AppState.ventas.map((v) => ({ ...v, tipoOp: "venta" }))
   ].filter((item) => {
     if (filtroTipo !== "todos" && item.tipoOp !== filtroTipo) return false;
+    if (filtroContraparte !== "todos" && item.contraparteId !== filtroContraparte) return false;
     if (desde && item.fecha < desde) return false;
     if (hasta && item.fecha > hasta) return false;
     return true;
@@ -309,25 +575,46 @@ function renderOperaciones() {
   tbody.innerHTML = "";
   combinadas.forEach((item) => {
     const esVenta = item.tipoOp === "venta";
-    const refTexto = esVenta ? `Orden ${item.ordenDespacho || "OD"}` : "Compra";
-    const detalle = [];
-    if (item.pesos && item.pesos.length > 0) {
-      detalle.push(`${item.pesos.length} paños (${Number(item.kgTotales || 0).toFixed(2)} kg)`);
+    const refTexto = esVenta ? `Venta · ${item.ordenDespacho || "OD"}` : "Compra";
+    const tasaItem = Number(item.tasaDia || AppState.tasaDia || CONFIG.TASA_DEFECTO);
+    const totalUsd = Number(item.total || 0);
+    const totalBs = Number(item.totalBs || totalUsd * tasaItem);
+
+    let detallePiezas = "";
+    if (Array.isArray(item.piezas) && item.piezas.length > 0) {
+      detallePiezas = item.piezas
+        .map(
+          (pz, i) =>
+            `#${i + 1}: ${Number(pz.kg || 0).toFixed(2)}kg (C: $${Number(pz.precioCompraUsd || 0).toFixed(2)} / V: $${Number(pz.precioVentaUsd || 0).toFixed(2)})`
+        )
+        .join("<br>");
     } else if (Number(item.kgTotales || 0) > 0) {
-      detalle.push(`${Number(item.kgTotales).toFixed(2)} kg`);
+      detallePiezas = `${Number(item.kgTotales).toFixed(2)} kg`;
+    } else if (Number(item.unidades || 0) > 0) {
+      detallePiezas = `${item.unidades} und.`;
+    } else {
+      detallePiezas = "—";
     }
-    if (Number(item.unidades || 0) > 0) {
-      detalle.push(`${item.unidades} und.`);
-    }
+
+    const mermaHtml =
+      Number(item.mermaKg || 0) > 0
+        ? `<br><span class="semaforo semaforo-rojo">Merma: ${Number(item.mermaKg).toFixed(2)} kg</span>`
+        : "";
+
+    const gpsTxt = item.gps?.zona || AppState.gps.zona;
+    const fotoTxt = item.fotoUrl ? " · Foto ✓" : "";
 
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td>${item.fecha}</td>
+      <td><strong>${item.fecha || "—"}</strong><br><small>${gpsTxt}${fotoTxt}</small></td>
       <td><span class="semaforo ${esVenta ? "semaforo-verde" : "semaforo-amarillo"}">${refTexto}</span></td>
-      <td>${item.contraparteNombre}</td>
-      <td>${item.productoNombre}</td>
-      <td>${detalle.join(" · ") || "—"}</td>
-      <td><strong>${fmtMoney(item.total)}</strong></td>
+      <td><strong>${item.contraparteNombre}</strong><br><small>${esVenta ? "Comprador" : "Productor"}</small></td>
+      <td>${item.productoNombre}<br><small>Unidad: ${item.unidadMedida || "paño"}</small></td>
+      <td><small>${detallePiezas}</small>${mermaHtml}</td>
+      <td>
+        <strong>${fmtBs(totalBs)}</strong> · <strong>${fmtUSD(totalUsd)}</strong><br>
+        <small>Tasa día: ${fmtMoney(tasaItem)} Bs./$</small>
+      </td>
       <td>
         <button type="button" class="btn-secondary btn-reclamo-op">Reclamo</button>
         <button type="button" class="btn-danger-outline btn-del-op">Eliminar</button>
@@ -361,6 +648,146 @@ function renderOperaciones() {
   });
 }
 
+function initProductosCatalogoEvents() {
+  const tasaInput = document.getElementById("prod-tasa-referencia");
+  const compraUsd = document.getElementById("prod-cat-compra-usd");
+  const compraBs = document.getElementById("prod-cat-compra-bs");
+  const ventaUsd = document.getElementById("prod-cat-venta-usd");
+  const ventaBs = document.getElementById("prod-cat-venta-bs");
+
+  const getTasaProd = () => {
+    const t = Number(tasaInput?.value || AppState.tasaDia || CONFIG.TASA_DEFECTO);
+    return t > 0 ? t : CONFIG.TASA_DEFECTO;
+  };
+
+  const actualizarVistaPreviaProducto = () => {
+    const t = getTasaProd();
+    const vUsd = Number(ventaUsd?.value || 0);
+    const vBs = Number(ventaBs?.value || 0);
+    const prevBs = document.getElementById("prod-preview-venta-bs");
+    const prevUsd = document.getElementById("prod-preview-venta-usd");
+    const tasaMostrada = document.getElementById("prod-tasa-mostrada");
+
+    if (prevBs) prevBs.textContent = fmtBs(vBs > 0 ? vBs : vUsd * t);
+    if (prevUsd) prevUsd.textContent = fmtUSD(vUsd > 0 ? vUsd : vBs / t);
+    if (tasaMostrada) tasaMostrada.textContent = `${fmtMoney(t)} Bs. / $`;
+  };
+
+  compraUsd?.addEventListener("input", () => {
+    const t = getTasaProd();
+    if (compraBs) compraBs.value = (Number(compraUsd.value || 0) * t).toFixed(2);
+  });
+
+  compraBs?.addEventListener("input", () => {
+    const t = getTasaProd();
+    if (compraUsd) compraUsd.value = (Number(compraBs.value || 0) / t).toFixed(2);
+  });
+
+  ventaUsd?.addEventListener("input", () => {
+    const t = getTasaProd();
+    if (ventaBs) ventaBs.value = (Number(ventaUsd.value || 0) * t).toFixed(2);
+    actualizarVistaPreviaProducto();
+  });
+
+  ventaBs?.addEventListener("input", () => {
+    const t = getTasaProd();
+    if (ventaUsd) ventaUsd.value = (Number(ventaBs.value || 0) / t).toFixed(2);
+    actualizarVistaPreviaProducto();
+  });
+
+  tasaInput?.addEventListener("input", () => {
+    const t = getTasaProd();
+    if (compraUsd && Number(compraUsd.value || 0) > 0 && compraBs) {
+      compraBs.value = (Number(compraUsd.value) * t).toFixed(2);
+    }
+    if (ventaUsd && Number(ventaUsd.value || 0) > 0 && ventaBs) {
+      ventaBs.value = (Number(ventaUsd.value) * t).toFixed(2);
+    }
+    actualizarVistaPreviaProducto();
+    renderCatalogoProductos();
+  });
+
+  document.getElementById("btn-add-unidad-medida")?.addEventListener("click", () => {
+    const nuevaUnidad = prompt("Ingrese la nueva unidad de medida (ej: bandeja, cesta, arroba, paño):");
+    if (!nuevaUnidad) return;
+    const limpia = nuevaUnidad.trim().toLowerCase();
+    if (!limpia) return;
+    if (!AppState.unidadesMedida.includes(limpia)) {
+      AppState.unidadesMedida.push(limpia);
+      saveState();
+    }
+    renderSelectUnidadesMedida();
+    const selUnd = document.getElementById("prod-cat-unidad");
+    if (selUnd) selUnd.value = limpia;
+  });
+
+  document.getElementById("form-producto-catalog")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nombre = document.getElementById("prod-cat-nombre").value.trim();
+    const modalidad = document.getElementById("prod-cat-modalidad").value;
+    const unidadMedida = document.getElementById("prod-cat-unidad").value || "paño";
+    const t = getTasaProd();
+
+    let pCompraUsd = Number(compraUsd?.value || 0);
+    let pVentaUsd = Number(ventaUsd?.value || 0);
+    const pCompraBs = Number(compraBs?.value || 0);
+    const pVentaBs = Number(ventaBs?.value || 0);
+
+    if (pCompraUsd <= 0 && pCompraBs > 0) pCompraUsd = Number((pCompraBs / t).toFixed(2));
+    if (pVentaUsd <= 0 && pVentaBs > 0) pVentaUsd = Number((pVentaBs / t).toFixed(2));
+
+    if (!nombre) return;
+
+    AppState.productos.push({
+      id: uid("prod"),
+      nombre,
+      modalidad,
+      unidadMedida,
+      precioCompraUsd: Number(pCompraUsd.toFixed(2)),
+      precioVentaUsd: Number(pVentaUsd.toFixed(2)),
+      tasaReferencia: t
+    });
+
+    e.target.reset();
+    if (tasaInput) tasaInput.value = String(t);
+    saveState();
+    renderSelectsProductos();
+    renderCatalogoProductos();
+    actualizarVistaPreviaProducto();
+  });
+
+  actualizarVistaPreviaProducto();
+}
+
+function renderCatalogoProductos() {
+  const tbody = document.getElementById("productos-catalog-tbody");
+  if (!tbody) return;
+
+  const tasaActiva = Number(
+    document.getElementById("prod-tasa-referencia")?.value || AppState.tasaDia || CONFIG.TASA_DEFECTO
+  );
+
+  tbody.innerHTML = "";
+  AppState.productos.forEach((p) => {
+    const t = Number(p.tasaReferencia || tasaActiva);
+    const cUsd = Number(p.precioCompraUsd || p.precioRef || 0);
+    const vUsd = Number(p.precioVentaUsd || p.precioRef || 0);
+    const cBs = cUsd * t;
+    const vBs = vUsd * t;
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${p.nombre}</strong></td>
+      <td>${p.modalidad === "peso_variable" ? "Por Pieza / Paño (kg)" : "Unidad Estándar"}</td>
+      <td><span class="semaforo semaforo-amarillo">${p.unidadMedida || "paño"}</span></td>
+      <td><strong>${fmtBs(cBs)}</strong> · <strong>${fmtUSD(cUsd)}</strong></td>
+      <td><strong>${fmtBs(vBs)}</strong> · <strong>${fmtUSD(vUsd)}</strong></td>
+      <td>${fmtMoney(t)} Bs. / $</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
 function initGastosEvents() {
   document.getElementById("form-gasto")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -385,7 +812,7 @@ function initGastosEvents() {
         descripcion: concepto,
         moneda: "USD",
         monto_moneda: monto,
-        tasa_cambio: 1
+        tasa_cambio: getTasaDiaActual()
       }
     });
     await sincronizarTodo();
@@ -434,7 +861,7 @@ function renderBalanceYGastos() {
   if (ulProd) {
     ulProd.innerHTML =
       topProd.length > 0
-        ? topProd.map(([nom, tot]) => `<li><strong>${nom}</strong> — ${fmtMoney(tot)}</li>`).join("")
+        ? topProd.map(([nom, tot]) => `<li><strong>${nom}</strong> — ${fmtUSD(tot)}</li>`).join("")
         : `<li>Sin compras registradas este mes.</li>`;
   }
 
@@ -453,7 +880,7 @@ function renderBalanceYGastos() {
   if (ulComp) {
     ulComp.innerHTML =
       topComp.length > 0
-        ? topComp.map(([nom, tot]) => `<li><strong>${nom}</strong> — ${fmtMoney(tot)}</li>`).join("")
+        ? topComp.map(([nom, tot]) => `<li><strong>${nom}</strong> — ${fmtUSD(tot)}</li>`).join("")
         : `<li>Sin órdenes de despacho este mes.</li>`;
   }
 
@@ -475,7 +902,7 @@ function renderBalanceYGastos() {
     tr.innerHTML = `
       <td>${g.fecha}</td>
       <td>${g.concepto}</td>
-      <td><strong>${fmtMoney(g.monto)}</strong></td>
+      <td><strong>${fmtUSD(g.monto)}</strong></td>
       <td><button type="button" class="btn-danger-outline btn-del-gasto">Eliminar</button></td>
     `;
     tr.querySelector(".btn-del-gasto").addEventListener("click", async () => {
@@ -569,48 +996,6 @@ function renderPersonas() {
   });
 }
 
-function initProductosModal() {
-  const modal = document.getElementById("modal-productos");
-  document.getElementById("btn-open-product-manager")?.addEventListener("click", () => {
-    modal.classList.remove("hidden");
-    renderListaProductosModal();
-  });
-  document.getElementById("btn-close-modal-productos")?.addEventListener("click", () => {
-    modal.classList.add("hidden");
-  });
-
-  document.getElementById("form-nuevo-producto")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const nombre = document.getElementById("prod-nombre").value.trim();
-    const modalidad = document.getElementById("prod-modalidad").value;
-    const precioRef = Number(document.getElementById("prod-precio-ref").value || 0);
-    if (!nombre) return;
-
-    AppState.productos.push({
-      id: uid("prod"),
-      nombre,
-      modalidad,
-      precioRef
-    });
-    e.target.reset();
-    saveState();
-    renderSelectsProductos();
-  });
-}
-
-function renderListaProductosModal() {
-  const ul = document.getElementById("lista-productos-config");
-  if (!ul) return;
-  ul.innerHTML = "";
-  AppState.productos.forEach((p) => {
-    const li = document.createElement("li");
-    li.textContent = `${p.nombre} — ${
-      p.modalidad === "peso_variable" ? "Paños / Peso Variable" : "Unidad Estándar"
-    } (Ref: ${fmtMoney(p.precioRef)})`;
-    ul.appendChild(li);
-  });
-}
-
 function initVehiculosEvents() {
   document.getElementById("form-vehiculo")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -690,8 +1075,8 @@ function renderVehiculos() {
 
 document.addEventListener("DOMContentLoaded", () => {
   initOperacionesEvents();
+  initProductosCatalogoEvents();
   initGastosEvents();
   initPersonasEvents();
-  initProductosModal();
   initVehiculosEvents();
 });
