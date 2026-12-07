@@ -1,7 +1,6 @@
 let chartConsolidado = null;
 let chartTimeline = null;
 
-// CHAT PRIVADO CON DESPLEGABLE DE PROVEEDOR / COMPRADOR
 function renderChatSelect() {
   const select = document.getElementById("chat-contacto-select");
   if (!select) return;
@@ -94,7 +93,6 @@ function initChatEvents() {
   });
 }
 
-// RECLAMOS CON CONTROL AEROPORTUARIO, VINCULACIÓN DIRECTA Y GRÁFICOS
 function abrirReclamoRapido(refTipo, refId, etiquetaOperacion) {
   document.getElementById("rapido-ref-tipo").value = refTipo;
   document.getElementById("rapido-ref-id").value = refId;
@@ -162,8 +160,7 @@ function initReclamosEvents() {
     renderChipsReclamo();
     e.target.reset();
     saveState();
-    renderReclamos();
-    renderGraficosReclamos();
+    renderTodo();
     apiCall({ action: "saveReclamo", rec });
   });
 
@@ -194,8 +191,7 @@ function initReclamosEvents() {
     document.getElementById("modal-reclamo-rapido").classList.add("hidden");
     e.target.reset();
     saveState();
-    renderReclamos();
-    renderGraficosReclamos();
+    renderTodo();
   });
 
   document.getElementById("btn-aplicar-filtro-reclamos")?.addEventListener("click", () => {
@@ -251,7 +247,6 @@ function renderGraficosReclamos() {
   const filtroTipo = document.getElementById("reclamos-filtro-tipo")?.value || "todos";
   const filtrados = AppState.reclamos.filter((r) => filtroTipo === "todos" || r.tipo === filtroTipo);
 
-  // 1. Consolidado por tipo
   const totalComprasRec = filtrados
     .filter((r) => r.tipo === "compra")
     .reduce((a, b) => a + Number(b.monto || 0), 0);
@@ -278,7 +273,6 @@ function renderGraficosReclamos() {
     });
   }
 
-  // 2. Línea de tiempo de variabilidad (kg despachados/comprados y montos de reclamos)
   const fechasSet = new Set([
     ...AppState.compras.map((c) => c.fecha),
     ...AppState.ventas.map((v) => v.fecha),
@@ -324,68 +318,6 @@ function renderGraficosReclamos() {
       },
       options: { responsive: true }
     });
-  }
-}
-
-// CONTABILIDAD, BALANCE Y TOP 5 MENSUAL DERIVADOS DE OPERACIONES REALES
-function renderContabilidad() {
-  const totalCompras = AppState.compras.reduce((a, b) => a + Number(b.total || 0), 0);
-  const totalVentas = AppState.ventas.reduce((a, b) => a + Number(b.total || 0), 0);
-  const totalGastos = AppState.gastos.reduce((a, b) => a + Number(b.monto || 0), 0);
-  const totalReclamos = AppState.reclamos.reduce((a, b) => a + Number(b.monto || 0), 0);
-
-  const balanceNeto = totalVentas - totalCompras - totalGastos - totalReclamos;
-
-  const setTxt = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = fmtMoney(val);
-  };
-
-  setTxt("kpi-ventas", totalVentas);
-  setTxt("kpi-compras", totalCompras);
-  setTxt("kpi-gastos", totalGastos + totalReclamos);
-  setTxt("kpi-balance", balanceNeto);
-
-  const mesActual = hoyISO().slice(0, 7);
-
-  // Top 5 Productores del mes
-  const mapProd = {};
-  AppState.compras
-    .filter((c) => (c.fecha || "").startsWith(mesActual))
-    .forEach((c) => {
-      mapProd[c.contraparteNombre] = (mapProd[c.contraparteNombre] || 0) + Number(c.total || 0);
-    });
-
-  const topProd = Object.entries(mapProd)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5);
-
-  const ulProd = document.getElementById("top5-productores");
-  if (ulProd) {
-    ulProd.innerHTML =
-      topProd.length > 0
-        ? topProd.map(([nom, tot]) => `<li><strong>${nom}</strong> — ${fmtMoney(tot)}</li>`).join("")
-        : `<li>Sin compras registradas este mes.</li>`;
-  }
-
-  // Top 5 Compradores del mes
-  const mapComp = {};
-  AppState.ventas
-    .filter((v) => (v.fecha || "").startsWith(mesActual))
-    .forEach((v) => {
-      mapComp[v.contraparteNombre] = (mapComp[v.contraparteNombre] || 0) + Number(v.total || 0);
-    });
-
-  const topComp = Object.entries(mapComp)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5);
-
-  const ulComp = document.getElementById("top5-compradores");
-  if (ulComp) {
-    ulComp.innerHTML =
-      topComp.length > 0
-        ? topComp.map(([nom, tot]) => `<li><strong>${nom}</strong> — ${fmtMoney(tot)}</li>`).join("")
-        : `<li>Sin órdenes de despacho este mes.</li>`;
   }
 }
 
