@@ -162,7 +162,7 @@ function initOperacionesEvents() {
     calcularTotalOperacion();
   });
 
-  document.getElementById("btn-guardar-operacion")?.addEventListener("click", () => {
+  document.getElementById("btn-guardar-operacion")?.addEventListener("click", async () => {
     const tipoOp = document.getElementById("op-tipo")?.value || "compra";
     const persona = getPersonaById(document.getElementById("op-contraparte")?.value);
     const prod = getProductoById(document.getElementById("op-producto")?.value);
@@ -187,6 +187,9 @@ function initOperacionesEvents() {
     persona.lat = AppState.gps.lat;
     persona.lng = AppState.gps.lng;
 
+    const kilosTotales = calc.sumaKg > 0 ? calc.sumaKg : calc.unidades;
+    const precioUnitario = kilosTotales > 0 ? Number((calc.total / kilosTotales).toFixed(4)) : 0;
+
     if (tipoOp === "compra") {
       const registro = {
         id: uid("cmp"),
@@ -204,7 +207,26 @@ function initOperacionesEvents() {
         gps: { ...AppState.gps }
       };
       AppState.compras.unshift(registro);
-      apiCall({ action: "saveCompra", registro });
+      saveState();
+      renderTodo();
+
+      await apiCall({
+        action: "registrarCompra",
+        datos: {
+          fecha_hora: fecha,
+          id_productor: persona.id,
+          nombre_productor: persona.nombre,
+          variedad: prod.nombre,
+          kilos: kilosTotales,
+          precio_unitario: precioUnitario,
+          moneda: "USD",
+          tasa_cambio: 1,
+          lat: AppState.gps.lat,
+          lng: AppState.gps.lng,
+          notas: JSON.stringify({ pesos: calc.pesos, unidades: calc.unidades, zona: AppState.gps.zona })
+        }
+      });
+      await sincronizarTodo();
     } else {
       const ordenRaw = document.getElementById("op-orden")?.value.trim();
       const orden = ordenRaw || `OD-${String(AppState.ventas.length + 1).padStart(4, "0")}`;
@@ -225,7 +247,27 @@ function initOperacionesEvents() {
         gps: { ...AppState.gps }
       };
       AppState.ventas.unshift(registro);
-      apiCall({ action: "saveVenta", registro });
+      saveState();
+      renderTodo();
+
+      await apiCall({
+        action: "registrarVentaYDespacho",
+        datos: {
+          fecha_hora: fecha,
+          id_orden_despacho: orden,
+          id_comprador: persona.id,
+          nombre_comprador: persona.nombre,
+          variedad: prod.nombre,
+          kilos: kilosTotales,
+          precio_unitario: precioUnitario,
+          moneda: "USD",
+          tasa_cambio: 1,
+          lat: AppState.gps.lat,
+          lng: AppState.gps.lng,
+          notas: JSON.stringify({ pesos: calc.pesos, unidades: calc.unidades, zona: AppState.gps.zona })
+        }
+      });
+      await sincronizarTodo();
     }
 
     OperacionDraft.opPesos = [];
@@ -233,9 +275,6 @@ function initOperacionesEvents() {
     document.getElementById("op-orden").value = "";
     document.getElementById("op-unidades-fijas").value = "0";
     calcularTotalOperacion();
-
-    saveState();
-    renderTodo();
   });
 
   document.getElementById("btn-filtrar-op")?.addEventListener("click", renderOperaciones);
@@ -274,6 +313,8 @@ function renderOperaciones() {
     const detalle = [];
     if (item.pesos && item.pesos.length > 0) {
       detalle.push(`${item.pesos.length} paños (${Number(item.kgTotales || 0).toFixed(2)} kg)`);
+    } else if (Number(item.kgTotales || 0) > 0) {
+      detalle.push(`${Number(item.kgTotales).toFixed(2)} kg`);
     }
     if (Number(item.unidades || 0) > 0) {
       detalle.push(`${item.unidades} und.`);
@@ -294,18 +335,25 @@ function renderOperaciones() {
     `;
 
     tr.querySelector(".btn-reclamo-op").addEventListener("click", () => {
-      abrirReclamoRapido(item.tipoOp, item.id, `${refTexto} — ${item.contraparteNombre}`);
+      if (typeof abrirReclamoRapido === "function") {
+        abrirReclamoRapido(item.tipoOp, item.id, `${refTexto} — ${item.contraparteNombre}`);
+      }
     });
 
-    tr.querySelector(".btn-del-op").addEventListener("click", () => {
+    tr.querySelector(".btn-del-op").addEventListener("click", async () => {
       if (confirm("¿Eliminar este registro de operación?")) {
         if (esVenta) {
           AppState.ventas = AppState.ventas.filter((x) => x.id !== item.id);
+          saveState();
+          renderTodo();
+          await apiCall({ action: "eliminarVenta", id: item.id });
         } else {
           AppState.compras = AppState.compras.filter((x) => x.id !== item.id);
+          saveState();
+          renderTodo();
+          await apiCall({ action: "eliminarCompra", id: item.id });
         }
-        saveState();
-        renderTodo();
+        await sincronizarTodo();
       }
     });
 
@@ -313,9 +361,8 @@ function renderOperaciones() {
   });
 }
 
-// GASTOS Y BALANCE (FUSIONADO)
 function initGastosEvents() {
-  document.getElementById("form-gasto")?.addEventListener("submit", (e) => {
+  document.getElementById("form-gasto")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const concepto = document.getElementById("gasto-concepto").value.trim();
     const monto = Number(document.getElementById("gasto-monto").value);
@@ -329,7 +376,19 @@ function initGastosEvents() {
     document.getElementById("gasto-fecha").value = hoyISO();
     saveState();
     renderTodo();
-    apiCall({ action: "saveGasto", item });
+
+    await apiCall({
+      action: "registrarGasto",
+      datos: {
+        fecha_hora: fecha,
+        categoria: "operativo",
+        descripcion: concepto,
+        moneda: "USD",
+        monto_moneda: monto,
+        tasa_cambio: 1
+      }
+    });
+    await sincronizarTodo();
   });
 
   document.getElementById("btn-filtrar-gastos")?.addEventListener("click", renderBalanceYGastos);
@@ -419,20 +478,21 @@ function renderBalanceYGastos() {
       <td><strong>${fmtMoney(g.monto)}</strong></td>
       <td><button type="button" class="btn-danger-outline btn-del-gasto">Eliminar</button></td>
     `;
-    tr.querySelector(".btn-del-gasto").addEventListener("click", () => {
+    tr.querySelector(".btn-del-gasto").addEventListener("click", async () => {
       if (confirm("¿Eliminar este gasto?")) {
         AppState.gastos = AppState.gastos.filter((x) => x.id !== g.id);
         saveState();
         renderTodo();
+        await apiCall({ action: "eliminarGasto", id: g.id });
+        await sincronizarTodo();
       }
     });
     tbody.appendChild(tr);
   });
 }
 
-// PERSONAS, PIN Y ELIMINACIÓN EN PADRÓN
 function initPersonasEvents() {
-  document.getElementById("form-persona")?.addEventListener("submit", (e) => {
+  document.getElementById("form-persona")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const nombre = document.getElementById("persona-nombre").value.trim();
     const rol = document.getElementById("persona-rol").value;
@@ -444,10 +504,11 @@ function initPersonasEvents() {
       return;
     }
 
+    const rolSeguro = rol === "comprador" ? "comprador" : "productor";
     const nueva = {
       id: uid("per"),
       nombre,
-      rol: rol === "comprador" ? "comprador" : "productor",
+      rol: rolSeguro,
       telefono,
       pin,
       zonaAuto: AppState.gps.zona,
@@ -459,7 +520,20 @@ function initPersonasEvents() {
     e.target.reset();
     saveState();
     renderTodo();
-    apiCall({ action: "savePersona", persona: nueva });
+
+    await apiCall({
+      action: "guardarUsuario",
+      datos: {
+        nombre,
+        rol: rolSeguro,
+        telefono,
+        pin,
+        zona: AppState.gps.zona,
+        lat: AppState.gps.lat,
+        lng: AppState.gps.lng
+      }
+    });
+    await sincronizarTodo();
   });
 }
 
@@ -481,12 +555,13 @@ function renderPersonas() {
       <td><button type="button" class="btn-danger-outline btn-del-persona">Eliminar</button></td>
     `;
 
-    tr.querySelector(".btn-del-persona").addEventListener("click", () => {
+    tr.querySelector(".btn-del-persona").addEventListener("click", async () => {
       if (confirm(`¿Eliminar a "${p.nombre}" del padrón?`)) {
         AppState.personas = AppState.personas.filter((x) => x.id !== p.id);
         saveState();
         renderTodo();
-        apiCall({ action: "deletePersona", id: p.id });
+        await apiCall({ action: "eliminarUsuario", target_id: p.id });
+        await sincronizarTodo();
       }
     });
 
@@ -537,24 +612,48 @@ function renderListaProductosModal() {
 }
 
 function initVehiculosEvents() {
-  document.getElementById("form-vehiculo")?.addEventListener("submit", (e) => {
+  document.getElementById("form-vehiculo")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const placa = document.getElementById("veh-placa").value.trim().toUpperCase();
+    const marcaModelo = document.getElementById("veh-marca-modelo").value.trim();
+    const aseguradora = document.getElementById("veh-aseguradora").value.trim();
+    const poliza = document.getElementById("veh-poliza").value.trim();
+    const cobertura = document.getElementById("veh-cobertura").value;
+    const vencimiento = document.getElementById("veh-vencimiento").value;
+    const km = Number(document.getElementById("veh-km").value || 0);
+    const mantenimiento = document.getElementById("veh-mantenimiento").value;
+
     const veh = {
       id: uid("veh"),
-      placa: document.getElementById("veh-placa").value.trim().toUpperCase(),
-      marcaModelo: document.getElementById("veh-marca-modelo").value.trim(),
-      aseguradora: document.getElementById("veh-aseguradora").value.trim(),
-      poliza: document.getElementById("veh-poliza").value.trim(),
-      cobertura: document.getElementById("veh-cobertura").value,
-      vencimiento: document.getElementById("veh-vencimiento").value,
-      km: Number(document.getElementById("veh-km").value || 0),
-      mantenimiento: document.getElementById("veh-mantenimiento").value
+      placa,
+      marcaModelo,
+      aseguradora,
+      poliza,
+      cobertura,
+      vencimiento,
+      km,
+      mantenimiento
     };
     AppState.vehiculos.unshift(veh);
     e.target.reset();
     saveState();
     renderVehiculos();
-    apiCall({ action: "saveVehiculo", veh });
+
+    await apiCall({
+      action: "guardarVehiculo",
+      datos: {
+        alias: placa,
+        tipo: marcaModelo,
+        datos_unidad: marcaModelo,
+        km_actual: km,
+        aseguradora,
+        numero_poliza: poliza,
+        cobertura,
+        vencimiento_poliza: vencimiento,
+        ultimo_mantenimiento: mantenimiento
+      }
+    });
+    await sincronizarTodo();
   });
 }
 
