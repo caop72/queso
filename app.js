@@ -1,6 +1,5 @@
 const CONFIG = {
-  API_URL: "https://script.google.com/macros/s/AKfycbx_REEMPLAZAR_CON_TU_URL/exec",
-  STORAGE_KEY: "mediador_queso_guarico_state_v3",
+  API_URL: "https://script.google.com/macros/s/AKfycbxjVyma7PX1WTBxufZ2b1k4Lia2bKkOQpR4z2tkpESXSWp9AbL-_qBg689uJLSdZ0Oz/exec",
   MEDIDOR_PIN: "1234"
 };
 
