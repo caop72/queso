@@ -1,692 +1,664 @@
-/* ============================================================================
-   SISTEMA DE GESTIÓN PARA MEDIADOR DE QUESO ARTESANAL (GUÁRICO)
-   ARCHIVO 2: styles.css (Estilo Cashea · Alto Contraste · Legibilidad 54+)
-   ============================================================================ */
-
 :root {
-  --amarillo-cashea: #FFD400;
-  --amarillo-hover: #F2C700;
-  --amarillo-suave: #FFF9D6;
-  --negro-carbon: #141414;
-  --gris-oscuro: #2C2C2C;
-  --gris-medio: #595959;
-  --gris-borde: #DCDCDC;
-  --fondo-app: #F5F5F7;
-  --blanco: #FFFFFF;
-  --verde-ok: #137333;
-  --verde-fondo: #E6F4EA;
-  --rojo-alerta: #B3261E;
-  --rojo-fondo: #FCE8E6;
-  --azul-info: #0B57D0;
-  --azul-fondo: #E8F0FE;
-  --radio-tarjeta: 18px;
-  --radio-boton: 14px;
-  --sombra-suave: 0 6px 20px rgba(20, 20, 20, 0.08);
+  --bg-page: #f3f5f8;
+  --bg-surface: #ffffff;
+  --bg-accent-soft: #eef4ff;
+  --ink-primary: #101828;
+  --ink-secondary: #475467;
+  --brand-primary: #155eef;
+  --brand-primary-hover: #004eeb;
+  --ok: #067647;
+  --ok-bg: #ecfdf3;
+  --warn: #b54708;
+  --warn-bg: #fffaeb;
+  --danger: #b42318;
+  --danger-bg: #fef3f2;
+  --border: #d0d5dd;
+  --radius: 14px;
+  --shadow: 0 4px 16px rgba(16, 24, 40, 0.06);
 }
 
 * {
   box-sizing: border-box;
+}
+
+body {
   margin: 0;
-  padding: 0;
-}
-
-html {
-  font-size: 18px; /* Base amplia para lectura cómoda en móvil y PC */
-  scroll-behavior: smooth;
-}
-
-body.tema-cashea {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background-color: var(--fondo-app);
-  color: var(--negro-carbon);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 18px;
   line-height: 1.45;
-  min-height: 100vh;
+  color: var(--ink-primary);
+  background: var(--bg-page);
 }
 
-.oculto {
+.hidden {
   display: none !important;
 }
 
-/* ============================================================================
-   PANTALLAS DE BIENVENIDA Y ACCESO
-   ============================================================================ */
-
-.pantalla {
-  display: none;
+/* LOGIN CASHEA-STYLE (ALTO CONTRASTE Y BOTONES AMPLIOS) */
+.login-wrapper {
   min-height: 100vh;
+  display: grid;
+  place-items: center;
   padding: 20px;
-  align-items: center;
-  justify-content: center;
 }
 
-.pantalla.activa {
-  display: flex;
-}
-
-.contenedor-centrado {
+.login-card {
   width: 100%;
-  max-width: 480px;
-  background: var(--blanco);
-  border-radius: 24px;
-  padding: 28px 24px;
-  box-shadow: var(--sombra-suave);
-  border: 2px solid var(--negro-carbon);
-}
-
-.tarjeta-bienvenida {
+  max-width: 440px;
+  background: var(--bg-surface);
+  border: 2px solid var(--ink-primary);
+  border-radius: 20px;
+  padding: 28px;
+  box-shadow: var(--shadow);
   text-align: center;
 }
 
-.insignia-region {
+.brand-badge {
   display: inline-block;
-  background: var(--amarillo-suave);
-  color: var(--negro-carbon);
-  border: 2px solid var(--negro-carbon);
+  background: var(--bg-accent-soft);
+  color: var(--brand-primary);
   font-weight: 800;
-  font-size: 0.78rem;
-  letter-spacing: 0.05em;
-  padding: 6px 14px;
-  border-radius: 999px;
-  margin-bottom: 18px;
-}
-
-.ilustracion-queso-wrap {
-  margin: 8px auto 16px;
-  max-width: 240px;
-}
-
-.ilustracion-queso {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-.titulo-principal {
-  font-size: 1.75rem;
-  font-weight: 900;
-  color: var(--negro-carbon);
-  margin-bottom: 10px;
-  line-height: 1.2;
-}
-
-.subtexto-amigable {
-  font-size: 1.05rem;
-  color: var(--gris-oscuro);
-  margin-bottom: 26px;
-}
-
-/* ============================================================================
-   BOTONES E INPUTS DE ALTO CONTRASTE
-   ============================================================================ */
-
-.btn-primario,
-.btn-secundario,
-.btn-salir,
-.btn-peligro {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-weight: 800;
-  border-radius: var(--radio-boton);
-  cursor: pointer;
-  transition: transform 0.08s ease, background-color 0.15s ease;
-  text-align: center;
-  font-family: inherit;
-}
-
-.btn-primario:active,
-.btn-secundario:active {
-  transform: scale(0.98);
-}
-
-.btn-primario {
-  background-color: var(--amarillo-cashea);
-  color: var(--negro-carbon);
-  border: 2px solid var(--negro-carbon);
-  padding: 14px 22px;
-  font-size: 1.05rem;
-}
-
-.btn-primario:hover {
-  background-color: var(--amarillo-hover);
-}
-
-.btn-secundario {
-  background-color: var(--blanco);
-  color: var(--negro-carbon);
-  border: 2px solid var(--negro-carbon);
-  padding: 12px 18px;
-  font-size: 1rem;
-}
-
-.btn-secundario:hover {
-  background-color: var(--amarillo-suave);
-}
-
-.btn-peligro {
-  background-color: var(--rojo-fondo);
-  color: var(--rojo-alerta);
-  border: 2px solid var(--rojo-alerta);
-  padding: 10px 14px;
-  font-size: 0.9rem;
-}
-
-.btn-xl {
-  width: 100%;
-  min-height: 60px;
-  font-size: 1.2rem;
-}
-
-.btn-lg {
-  width: 100%;
-  min-height: 52px;
-  font-size: 1.05rem;
-}
-
-.btn-enlace {
-  background: none;
-  border: none;
-  color: var(--negro-carbon);
-  font-weight: 700;
-  font-size: 0.95rem;
-  text-decoration: underline;
-  cursor: pointer;
-  padding: 8px 4px;
-}
-
-.btn-enlace.centrado {
-  display: block;
-  width: 100%;
-  text-align: center;
-  margin-top: 8px;
-}
-
-.campo-grupo {
-  margin-bottom: 16px;
-}
-
-.etiqueta-campo {
-  display: block;
-  font-weight: 800;
-  font-size: 0.98rem;
-  color: var(--negro-carbon);
-  margin-bottom: 6px;
-}
-
-.input-grande,
-.input-archivo {
-  width: 100%;
-  min-height: 54px;
-  padding: 12px 14px;
-  font-size: 1.05rem;
-  font-family: inherit;
-  color: var(--negro-carbon);
-  background-color: var(--blanco);
-  border: 2px solid var(--negro-carbon);
-  border-radius: 12px;
-}
-
-.input-grande:focus {
-  outline: 3px solid var(--amarillo-cashea);
-  border-color: var(--negro-carbon);
-}
-
-/* ============================================================================
-   PIN DE 4 DÍGITOS Y TECLADO TÁCTIL
-   ============================================================================ */
-
-.pin-visual {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.pin-casilla {
-  height: 58px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.8rem;
-  font-weight: 900;
-  background: var(--amarillo-suave);
-  border: 2px solid var(--negro-carbon);
-  border-radius: 12px;
-  color: var(--negro-carbon);
-}
-
-.pin-casilla.llena {
-  background: var(--amarillo-cashea);
-}
-
-.input-pin-oculto {
-  text-align: center;
-  letter-spacing: 0.5em;
-  font-weight: 900;
-  margin-bottom: 12px;
-}
-
-.teclado-pin {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.tecla-pin {
-  min-height: 54px;
-  font-size: 1.3rem;
-  font-weight: 900;
-  background: var(--blanco);
-  color: var(--negro-carbon);
-  border: 2px solid var(--negro-carbon);
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-.tecla-pin:active {
-  background: var(--amarillo-cashea);
-}
-
-.tecla-secundaria,
-.tecla-limpiar {
-  font-size: 0.92rem;
-  background: #EFEFEF;
-}
-
-.acciones-acceso {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.aviso-estado {
-  margin-top: 16px;
-  padding: 14px;
-  border-radius: 12px;
-  font-weight: 700;
-  border: 2px solid var(--negro-carbon);
-}
-
-.aviso-estado.error {
-  background: var(--rojo-fondo);
-  color: var(--rojo-alerta);
-  border-color: var(--rojo-alerta);
-}
-
-.aviso-estado.ok {
-  background: var(--verde-fondo);
-  color: var(--verde-ok);
-  border-color: var(--verde-ok);
-}
-
-/* ============================================================================
-   BARRA SUPERIOR Y NAVEGACIÓN DE PESTAÑAS
-   ============================================================================ */
-
-.barra-superior {
-  background: var(--negro-carbon);
-  color: var(--blanco);
-  padding: 14px 18px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-}
-
-.marca-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.badge-app {
-  background: var(--amarillo-cashea);
-  color: var(--negro-carbon);
-  font-weight: 900;
+  font-size: 14px;
   padding: 6px 12px;
-  border-radius: 10px;
-  font-size: 0.9rem;
-}
-
-.etiqueta-rol {
-  display: block;
-  color: var(--amarillo-cashea);
-  font-size: 0.85rem;
-  text-transform: uppercase;
-}
-
-.controles-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.caja-tasa {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--gris-oscuro);
-  padding: 6px 10px;
-  border-radius: 10px;
-  font-size: 0.9rem;
-}
-
-.input-tasa {
-  width: 90px;
-  padding: 6px 8px;
-  font-size: 1rem;
-  font-weight: 800;
-  border-radius: 8px;
-  border: 2px solid var(--amarillo-cashea);
-  background: var(--blanco);
-  color: var(--negro-carbon);
-}
-
-.btn-salir {
-  background: var(--amarillo-cashea);
-  color: var(--negro-carbon);
-  border: none;
-  padding: 10px 16px;
-  font-size: 0.95rem;
-}
-
-.barra-pestanas {
-  background: var(--blanco);
-  border-bottom: 2px solid var(--negro-carbon);
-  padding: 10px 14px;
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.tab-btn {
-  flex: 0 0 auto;
-  min-height: 46px;
-  padding: 10px 16px;
-  font-size: 0.98rem;
-  font-weight: 800;
-  background: var(--fondo-app);
-  color: var(--negro-carbon);
-  border: 2px solid var(--gris-borde);
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-.tab-btn.activa {
-  background: var(--amarillo-cashea);
-  border-color: var(--negro-carbon);
-  color: var(--negro-carbon);
-}
-
-/* ============================================================================
-   CONTENEDOR PRINCIPAL, TARJETAS, GRILLAS Y KPI
-   ============================================================================ */
-
-.contenedor-principal {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 20px 16px 60px;
-}
-
-.tab-contenido {
-  display: none;
-}
-
-.tab-contenido.activa {
-  display: block;
-}
-
-.titulo-seccion {
-  font-size: 1.5rem;
-  font-weight: 900;
-  margin-bottom: 16px;
-  color: var(--negro-carbon);
-}
-
-.tarjeta-bloque {
-  background: var(--blanco);
-  border: 2px solid var(--negro-carbon);
-  border-radius: var(--radio-tarjeta);
-  padding: 20px;
-  margin-bottom: 18px;
-  box-shadow: var(--sombra-suave);
-}
-
-.tarjeta-bloque h3 {
-  font-size: 1.18rem;
-  font-weight: 900;
-  margin-bottom: 14px;
-}
-
-.grid-kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
-}
-
-.tarjeta-kpi {
-  background: var(--blanco);
-  border: 2px solid var(--negro-carbon);
-  border-left: 10px solid var(--amarillo-cashea);
-  border-radius: var(--radio-tarjeta);
-  padding: 18px;
-  box-shadow: var(--sombra-suave);
-}
-
-.tarjeta-kpi span {
-  display: block;
-  font-size: 0.92rem;
-  font-weight: 700;
-  color: var(--gris-medio);
-  margin-bottom: 6px;
-}
-
-.tarjeta-kpi strong {
-  font-size: 1.5rem;
-  font-weight: 900;
-  color: var(--negro-carbon);
-}
-
-.grid-2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 14px;
-}
-
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 14px;
-}
-
-.grid-evidencias {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
-  background: var(--amarillo-suave);
-  padding: 14px;
-  border-radius: 14px;
-  border: 2px dashed var(--negro-carbon);
-  margin-bottom: 16px;
-}
-
-.resumen-conversion {
-  background: var(--negro-carbon);
-  color: var(--amarillo-cashea);
-  font-size: 1.15rem;
-  font-weight: 900;
-  padding: 12px 16px;
-  border-radius: 12px;
-  margin-bottom: 16px;
-  text-align: center;
-}
-
-/* ============================================================================
-   LISTAS DE REGISTROS, BADGES Y CONTROLES DE BLOQUEO
-   ============================================================================ */
-
-.lista-tarjetas {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.item-tarjeta {
-  background: var(--fondo-app);
-  border: 2px solid var(--gris-borde);
-  border-radius: 14px;
-  padding: 14px 16px;
-}
-
-.item-cabecera {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.badge {
-  display: inline-block;
-  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 800;
-  border: 1.5px solid var(--negro-carbon);
+  margin-bottom: 10px;
 }
 
-.badge-amarillo { background: var(--amarillo-cashea); color: var(--negro-carbon); }
-.badge-verde { background: var(--verde-fondo); color: var(--verde-ok); border-color: var(--verde-ok); }
-.badge-rojo { background: var(--rojo-fondo); color: var(--rojo-alerta); border-color: var(--rojo-alerta); }
-.badge-azul { background: var(--azul-fondo); color: var(--azul-info); border-color: var(--azul-info); }
-
-.fila-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.login-card h1 {
+  margin: 0 0 6px;
+  font-size: 30px;
 }
 
-.fila-controles-usuario {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 10px;
+.subtitle {
+  margin: 0 0 20px;
+  color: var(--ink-secondary);
+  font-size: 16px;
 }
 
-/* ============================================================================
-   MAPA Y CHAT EN TIEMPO REAL
-   ============================================================================ */
-
-.barra-ruta-controles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.mapa-contenedor {
-  width: 100%;
-  height: 360px;
-  border-radius: 14px;
-  border: 2px solid var(--negro-carbon);
-  margin-bottom: 14px;
-  z-index: 1;
-}
-
-.chat-box {
-  height: 340px;
-  overflow-y: auto;
-  background: var(--fondo-app);
-  border: 2px solid var(--negro-carbon);
-  border-radius: 14px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.burbuja-chat {
-  max-width: 82%;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1.5px solid var(--negro-carbon);
-  font-size: 1rem;
-}
-
-.burbuja-propia {
-  align-self: flex-end;
-  background: var(--amarillo-cashea);
-  color: var(--negro-carbon);
-}
-
-.burbuja-ajena {
-  align-self: flex-start;
-  background: var(--blanco);
-  color: var(--negro-carbon);
-}
-
-.chat-enviar-barra {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 10px;
-}
-
-/* ============================================================================
-   TARJETA DE ANÁLISIS Y RECOMENDACIÓN IA EN CADA PESTAÑA
-   ============================================================================ */
-
-.tarjeta-ia {
-  background: var(--negro-carbon);
-  color: var(--blanco);
-  border: 3px solid var(--amarillo-cashea);
-  border-radius: var(--radio-tarjeta);
-  padding: 18px 20px;
-  margin-top: 20px;
-  box-shadow: var(--sombra-suave);
-}
-
-.ia-cabecera {
-  color: var(--amarillo-cashea);
-  font-weight: 900;
-  font-size: 1.05rem;
+.pin-display-group label {
+  display: block;
+  font-weight: 700;
   margin-bottom: 8px;
 }
 
-.ia-resumen {
+#pin-input {
+  width: 100%;
+  text-align: center;
+  font-size: 32px;
+  letter-spacing: 14px;
+  font-weight: 800;
+  padding: 12px;
+  border: 2px solid var(--ink-primary);
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.key-btn {
+  min-height: 60px;
+  font-size: 24px;
+  font-weight: 800;
+  border: 2px solid var(--ink-primary);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.key-btn:active {
+  transform: scale(0.98);
+}
+
+.key-primary {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #fff;
+}
+
+.key-muted {
+  font-size: 16px;
+  background: #f2f4f7;
+}
+
+/* SHELL */
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.topbar-tag {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--brand-primary);
+}
+
+.topbar h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.workspace {
+  display: flex;
+  flex: 1;
+}
+
+.sidebar {
+  width: 260px;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nav-btn {
+  text-align: left;
+  padding: 14px 16px;
+  font-size: 17px;
   font-weight: 700;
-  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-primary);
+  cursor: pointer;
 }
 
-.ia-recomendacion {
-  color: #EAEAEA;
-  font-size: 0.98rem;
+.nav-btn.active,
+.nav-btn:hover {
+  background: var(--bg-accent-soft);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
 }
 
-/* ============================================================================
-   ADAPTACIÓN MÓVIL ESTRICTA
-   ============================================================================ */
+.main-content {
+  flex: 1;
+  padding: 20px;
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+}
 
-@media (max-width: 600px) {
-  html {
-    font-size: 17px;
+.tab-panel {
+  display: none;
+}
+
+.tab-panel.active {
+  display: block;
+}
+
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow);
+}
+
+.card-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.grid-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.grid-2-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group.full-span {
+  grid-column: 1 / -1;
+}
+
+.form-group.align-end {
+  justify-content: flex-end;
+}
+
+label {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+input,
+select {
+  min-height: 48px;
+  padding: 10px 14px;
+  font-size: 17px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink-primary);
+}
+
+input:focus,
+select:focus {
+  outline: 2px solid var(--brand-primary);
+  border-color: var(--brand-primary);
+}
+
+button {
+  min-height: 46px;
+  padding: 10px 16px;
+  font-size: 16px;
+  font-weight: 700;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--brand-primary);
+  color: #fff;
+  border: none;
+}
+
+.btn-primary:hover {
+  background: var(--brand-primary-hover);
+}
+
+.btn-secondary {
+  background: var(--bg-accent-soft);
+  color: var(--brand-primary);
+  border: 1px solid var(--brand-primary);
+}
+
+.btn-danger-outline {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--ink-secondary);
+  border: 1px solid var(--border);
+}
+
+.btn-icon {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
+  font-size: 20px;
+  background: #f2f4f7;
+  border: 1px solid var(--border);
+}
+
+.btn-lg {
+  min-height: 54px;
+  font-size: 18px;
+  padding: 12px 22px;
+}
+
+.full-width {
+  width: 100%;
+}
+
+/* CONTROL AEROPORTUARIO */
+.airport-panel {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 2px dashed var(--brand-primary);
+  background: #f8fbff;
+}
+
+.airport-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.airport-header h4 {
+  margin: 0 0 4px;
+}
+
+.airport-kpis {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mini-kpi {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 14px;
+  min-width: 110px;
+}
+
+.mini-kpi span {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.mini-kpi strong {
+  font-size: 20px;
+}
+
+.airport-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.tags-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.piece-chip {
+  background: #fff;
+  border: 1px solid var(--brand-primary);
+  color: var(--ink-primary);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.piece-chip button {
+  min-height: auto;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--danger);
+  font-size: 16px;
+}
+
+.form-actions-bar {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.total-highlight strong {
+  font-size: 26px;
+  color: var(--brand-primary);
+}
+
+/* TABLAS Y SEMÁFOROS */
+.table-responsive {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+}
+
+.data-table th,
+.data-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.data-table th {
+  background: #f9fafb;
+  font-weight: 800;
+}
+
+.semaforo {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.semaforo-verde {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.semaforo-amarillo {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.semaforo-rojo {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pill-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.pill-neutral {
+  background: #f2f4f7;
+  color: var(--ink-secondary);
+}
+
+.helper-text {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 15px;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* MAPA */
+.map-box {
+  height: 460px;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+/* CHAT */
+.chat-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.chat-messages {
+  min-height: 280px;
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  background: #f9fafb;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.msg-bubble {
+  max-width: 78%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+}
+
+.msg-bubble.own {
+  align-self: flex-end;
+  background: var(--bg-accent-soft);
+  border-color: var(--brand-primary);
+}
+
+.chat-input-row {
+  display: flex;
+  gap: 10px;
+}
+
+.chat-input-row input {
+  flex: 1;
+}
+
+/* KPIs Y GRÁFICOS */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.kpi-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+
+.kpi-card span {
+  display: block;
+  color: var(--ink-secondary);
+  font-size: 15px;
+}
+
+.kpi-card strong {
+  font-size: 28px;
+}
+
+.kpi-card.highlight {
+  border: 2px solid var(--brand-primary);
+  background: var(--bg-accent-soft);
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.chart-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  background: #fff;
+}
+
+.ranking-list,
+.simple-list {
+  padding-left: 20px;
+  margin: 0;
+}
+
+.ranking-list li,
+.simple-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid #f2f4f7;
+}
+
+/* MODALES */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 24, 40, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 60;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 680px;
+  background: #fff;
+  border-radius: 16px;
+  padding: 22px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 820px) {
+  .sidebar {
+    position: fixed;
+    left: 0;
+    top: 68px;
+    bottom: 0;
+    z-index: 40;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
   }
 
-  .contenedor-centrado {
-    padding: 22px 16px;
-  }
-
-  .chat-enviar-barra {
-    grid-template-columns: 1fr;
+  .sidebar.open {
+    transform: translateX(0);
   }
 }
