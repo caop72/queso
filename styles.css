@@ -1,11 +1,12 @@
 :root {
   --bg-page: #f3f5f8;
   --bg-surface: #ffffff;
-  --bg-accent-soft: #eef4ff;
-  --ink-primary: #101828;
+  --bg-accent-soft: #fffbeb;
+  --ink-primary: #141414;
   --ink-secondary: #475467;
-  --brand-primary: #155eef;
-  --brand-primary-hover: #004eeb;
+  --brand-yellow: #ffd400;
+  --brand-yellow-hover: #f2c600;
+  --brand-ink: #141414;
   --ok: #067647;
   --ok-bg: #ecfdf3;
   --warn: #b54708;
@@ -14,7 +15,7 @@
   --danger-bg: #fef3f2;
   --border: #d0d5dd;
   --radius: 14px;
-  --shadow: 0 4px 16px rgba(16, 24, 40, 0.06);
+  --shadow: 0 4px 16px rgba(20, 20, 20, 0.08);
 }
 
 * {
@@ -34,7 +35,7 @@ body {
   display: none !important;
 }
 
-/* LOGIN CASHEA-STYLE (ALTO CONTRASTE Y BOTONES AMPLIOS) */
+/* LOGIN DE ALTO CONTRASTE CON ACENTO AMARILLO */
 .login-wrapper {
   min-height: 100vh;
   display: grid;
@@ -55,12 +56,13 @@ body {
 
 .brand-badge {
   display: inline-block;
-  background: var(--bg-accent-soft);
-  color: var(--brand-primary);
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
   font-weight: 800;
   font-size: 14px;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border-radius: 999px;
+  border: 1.5px solid var(--ink-primary);
   margin-bottom: 10px;
 }
 
@@ -115,9 +117,9 @@ body {
 }
 
 .key-primary {
-  background: var(--brand-primary);
-  border-color: var(--brand-primary);
-  color: #fff;
+  background: var(--brand-yellow);
+  border-color: var(--ink-primary);
+  color: var(--brand-ink);
 }
 
 .key-muted {
@@ -134,7 +136,7 @@ body {
 
 .topbar {
   background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 3px solid var(--brand-yellow);
   padding: 12px 20px;
   display: flex;
   flex-wrap: wrap;
@@ -155,13 +157,17 @@ body {
 }
 
 .topbar-tag {
+  display: inline-block;
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
   font-size: 12px;
   font-weight: 800;
-  color: var(--brand-primary);
+  padding: 2px 8px;
+  border-radius: 6px;
 }
 
 .topbar h2 {
-  margin: 0;
+  margin: 2px 0 0;
   font-size: 22px;
 }
 
@@ -193,7 +199,7 @@ body {
   font-size: 17px;
   font-weight: 700;
   border-radius: 12px;
-  border: 1px solid transparent;
+  border: 1.5px solid transparent;
   background: transparent;
   color: var(--ink-primary);
   cursor: pointer;
@@ -201,9 +207,9 @@ body {
 
 .nav-btn.active,
 .nav-btn:hover {
-  background: var(--bg-accent-soft);
-  border-color: var(--brand-primary);
-  color: var(--brand-primary);
+  background: var(--brand-yellow);
+  border-color: var(--ink-primary);
+  color: var(--brand-ink);
 }
 
 .main-content {
@@ -284,8 +290,8 @@ select {
 
 input:focus,
 select:focus {
-  outline: 2px solid var(--brand-primary);
-  border-color: var(--brand-primary);
+  outline: 2px solid var(--ink-primary);
+  border-color: var(--brand-yellow);
 }
 
 button {
@@ -298,19 +304,19 @@ button {
 }
 
 .btn-primary {
-  background: var(--brand-primary);
-  color: #fff;
-  border: none;
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
+  border: 1.5px solid var(--ink-primary);
 }
 
 .btn-primary:hover {
-  background: var(--brand-primary-hover);
+  background: var(--brand-yellow-hover);
 }
 
 .btn-secondary {
   background: var(--bg-accent-soft);
-  color: var(--brand-primary);
-  border: 1px solid var(--brand-primary);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--ink-primary);
 }
 
 .btn-danger-outline {
@@ -330,8 +336,9 @@ button {
   min-width: 44px;
   padding: 6px 10px;
   font-size: 20px;
-  background: #f2f4f7;
-  border: 1px solid var(--border);
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
+  border: 1.5px solid var(--ink-primary);
 }
 
 .btn-lg {
@@ -349,8 +356,8 @@ button {
   margin-top: 18px;
   padding: 16px;
   border-radius: 12px;
-  border: 2px dashed var(--brand-primary);
-  background: #f8fbff;
+  border: 2px dashed var(--ink-primary);
+  background: var(--bg-accent-soft);
 }
 
 .airport-header {
@@ -374,7 +381,7 @@ button {
 
 .mini-kpi {
   background: #fff;
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--ink-primary);
   border-radius: 10px;
   padding: 8px 14px;
   min-width: 110px;
@@ -404,9 +411,9 @@ button {
 }
 
 .piece-chip {
-  background: #fff;
-  border: 1px solid var(--brand-primary);
-  color: var(--ink-primary);
+  background: var(--brand-yellow);
+  border: 1.5px solid var(--ink-primary);
+  color: var(--brand-ink);
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 15px;
@@ -436,7 +443,11 @@ button {
 
 .total-highlight strong {
   font-size: 26px;
-  color: var(--brand-primary);
+  color: var(--ink-primary);
+  background: var(--brand-yellow);
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1.5px solid var(--ink-primary);
 }
 
 /* TABLAS Y SEMÁFOROS */
@@ -458,7 +469,8 @@ button {
 }
 
 .data-table th {
-  background: #f9fafb;
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
   font-weight: 800;
 }
 
@@ -476,8 +488,9 @@ button {
 }
 
 .semaforo-amarillo {
-  background: var(--warn-bg);
-  color: var(--warn);
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
+  border: 1px solid var(--ink-primary);
 }
 
 .semaforo-rojo {
@@ -498,8 +511,8 @@ button {
 }
 
 .pill-neutral {
-  background: #f2f4f7;
-  color: var(--ink-secondary);
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
 }
 
 .helper-text {
@@ -520,7 +533,7 @@ button {
   height: 460px;
   width: 100%;
   border-radius: 12px;
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--ink-primary);
 }
 
 /* CHAT */
@@ -558,7 +571,7 @@ button {
 .msg-bubble.own {
   align-self: flex-end;
   background: var(--bg-accent-soft);
-  border-color: var(--brand-primary);
+  border-color: var(--ink-primary);
 }
 
 .chat-input-row {
@@ -596,8 +609,9 @@ button {
 }
 
 .kpi-card.highlight {
-  border: 2px solid var(--brand-primary);
-  background: var(--bg-accent-soft);
+  border: 2px solid var(--ink-primary);
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
 }
 
 .charts-grid {
@@ -630,7 +644,7 @@ button {
 .modal {
   position: fixed;
   inset: 0;
-  background: rgba(16, 24, 40, 0.55);
+  background: rgba(20, 20, 20, 0.6);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -641,6 +655,7 @@ button {
   width: 100%;
   max-width: 680px;
   background: #fff;
+  border: 2px solid var(--ink-primary);
   border-radius: 16px;
   padding: 22px;
   max-height: 90vh;
