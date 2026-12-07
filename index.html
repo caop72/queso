@@ -3,33 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mediador de Queso Artesanal — Guárico</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>Gestión Mediador de Queso Artesanal — Guárico</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- PANTALLA DE ACCESO (PIN DE 4 DÍGITOS DEL MEDIADOR) -->
+  <!-- PANTALLA DE ACCESO (PIN DE 4 DÍGITOS) -->
   <section id="login-screen" class="login-wrapper">
     <div class="login-card">
-      <div class="brand-badge">GUÁRICO · MEDIADOR ÚNICO</div>
+      <div class="brand-badge">MEDIADOR ÚNICO · GUÁRICO</div>
       <h1>Queso Artesanal</h1>
-      <p class="subtitle">Acceso directo del Mediador con PIN de 4 dígitos</p>
+      <p class="subtitle">Ingrese su PIN de 4 dígitos para operar</p>
 
       <div class="pin-display-group">
-        <label for="pin-input">PIN de Acceso (4 dígitos)</label>
-        <input
-          type="password"
-          id="pin-input"
-          inputmode="numeric"
-          maxlength="4"
-          placeholder="••••"
-          autocomplete="off"
-        />
+        <label for="pin-input">Clave de Acceso (4 dígitos)</label>
+        <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" />
       </div>
 
-      <div class="keypad" aria-label="Teclado numérico PIN">
+      <div class="keypad" aria-label="Teclado numérico">
         <button type="button" class="key-btn" data-key="1">1</button>
         <button type="button" class="key-btn" data-key="2">2</button>
         <button type="button" class="key-btn" data-key="3">3</button>
@@ -43,8 +34,7 @@
         <button type="button" class="key-btn" data-key="0">0</button>
         <button type="button" class="key-btn key-primary" id="btn-login">Entrar</button>
       </div>
-
-      <div id="login-status" class="status-msg" role="status"></div>
+      <p id="login-status" class="helper-text" role="status"></p>
     </div>
   </section>
 
@@ -55,21 +45,21 @@
         <button type="button" id="btn-toggle-nav" class="btn-icon" aria-label="Menú">☰</button>
         <div>
           <span class="topbar-tag">MEDIADOR ÚNICO · GUÁRICO</span>
-          <h2 id="active-section-title">Compras y Despacho</h2>
+          <h2 id="active-section-title">Compra y Despacho</h2>
         </div>
       </div>
-
       <div class="topbar-right">
         <span id="gps-indicator" class="pill pill-neutral">GPS: Detectando...</span>
-        <span id="sync-indicator" class="pill pill-ok">Listo</span>
-        <button type="button" id="btn-lock-app" class="btn-danger-outline">Bloquear</button>
+        <span id="sync-indicator" class="pill pill-neutral">Listo</span>
+        <button type="button" id="btn-lock-app" class="btn-ghost">Bloquear</button>
       </div>
     </header>
 
     <div class="workspace">
       <aside id="sidebar" class="sidebar">
-        <nav class="nav-list">
-          <button type="button" class="nav-btn active" data-tab="operaciones">Compras y Despacho</button>
+        <nav class="nav-list" aria-label="Navegación principal">
+          <button type="button" class="nav-btn active" data-tab="operaciones">Compra y Despacho</button>
+          <button type="button" class="nav-btn" data-tab="productos">Productos</button>
           <button type="button" class="nav-btn" data-tab="balance">Balance y Gastos</button>
           <button type="button" class="nav-btn" data-tab="personas">Personas y PIN</button>
           <button type="button" class="nav-btn" data-tab="mapa">Mapa y Rutas</button>
@@ -77,136 +67,151 @@
           <button type="button" class="nav-btn" data-tab="reclamos">Quejas y Reclamos</button>
           <button type="button" class="nav-btn" data-tab="vehiculos">Vehículos y Pólizas</button>
         </nav>
-
         <div class="sidebar-footer">
           <button type="button" id="btn-sync-now" class="btn-secondary full-width">Sincronizar Datos</button>
         </div>
       </aside>
 
       <main class="main-content">
-        <!-- 1. COMPRAS Y ORDEN DE DESPACHO (FUSIONADO) -->
+        <!-- 1. COMPRA Y DESPACHO -->
         <section id="tab-operaciones" class="tab-panel active">
           <div class="card">
             <div class="card-header-row">
-              <h3>Registrar Compra u Orden de Despacho</h3>
-              <button type="button" id="btn-open-product-manager" class="btn-secondary">
-                Configurar Productos
-              </button>
+              <div>
+                <h3>Registro de Compra o Despacho (Venta)</h3>
+                <p class="helper-text">Fecha, GPS y foto se capturan automáticamente al guardar. La tasa del día queda fijada en el histórico de esa fecha.</p>
+              </div>
+              <div id="auto-capture-badges" class="auto-capture-badges">
+                <span id="auto-fecha-badge" class="pill pill-neutral">Fecha: Hoy</span>
+                <span id="auto-gps-badge" class="pill pill-neutral">GPS: Automático</span>
+                <span id="auto-foto-badge" class="pill pill-neutral">Foto: Sin capturar</span>
+              </div>
             </div>
 
-            <form id="form-operacion" class="grid-form">
+            <div class="grid-form">
               <div class="form-group">
                 <label for="op-tipo">1. Tipo de Operación</label>
-                <select id="op-tipo" required>
-                  <option value="compra">Compra a Productor (Proveedor)</option>
-                  <option value="venta">Orden de Despacho a Comprador</option>
+                <select id="op-tipo">
+                  <option value="compra">Compra (a Productor)</option>
+                  <option value="venta">Venta / Despacho (a Comprador)</option>
                 </select>
               </div>
 
               <div class="form-group">
                 <label id="op-contraparte-label" for="op-contraparte">2. Seleccionar Productor</label>
-                <select id="op-contraparte" required></select>
-              </div>
-
-              <div class="form-group" id="op-orden-group" style="display: none;">
-                <label for="op-orden">Orden de Despacho</label>
-                <input type="text" id="op-orden" placeholder="Ej. OD-1024 (opcional)" />
+                <select id="op-contraparte"></select>
               </div>
 
               <div class="form-group">
                 <label for="op-producto">3. Tipo de Producto</label>
-                <select id="op-producto" required></select>
+                <div class="input-with-plus">
+                  <select id="op-producto"></select>
+                  <button type="button" id="btn-op-add-producto" class="btn-plus" title="Agregar nuevo producto">+</button>
+                </div>
               </div>
 
               <div class="form-group">
-                <label for="op-precio-unitario">Precio / Costo Unitario</label>
-                <input type="number" id="op-precio-unitario" step="0.01" min="0" value="0" />
+                <label for="op-tasa-dia">4. Tasa del Día (Bs. por $)</label>
+                <input id="op-tasa-dia" type="number" step="0.01" min="0.01" placeholder="Ej: 48.50" />
+                <small class="helper-text">Válida solo para la fecha de esta operación en el histórico.</small>
               </div>
 
               <div class="form-group">
-                <label for="op-unidades-fijas">Cantidad de Unidades</label>
-                <input type="number" id="op-unidades-fijas" step="1" min="0" value="0" />
+                <label for="op-fecha">Fecha de Operación</label>
+                <input id="op-fecha" type="date" />
+              </div>
+
+              <div class="form-group" id="op-orden-group" style="display:none;">
+                <label for="op-orden">N° de Orden de Despacho</label>
+                <input id="op-orden" type="text" placeholder="Ej: OD-0045" />
               </div>
 
               <div class="form-group">
-                <label for="op-fecha">Fecha</label>
-                <input type="date" id="op-fecha" required />
+                <label for="op-precio-unitario">Precio Referencia / Unidad ($)</label>
+                <input id="op-precio-unitario" type="number" step="0.01" min="0" value="0" />
               </div>
-            </form>
 
-            <!-- PANEL TIPO CONTROL AEROPORTUARIO -->
-            <div id="op-aeropuerto-panel" class="airport-panel">
+              <div class="form-group">
+                <label for="op-unidades-fijas">Unidades / Paquetes (si aplica)</label>
+                <input id="op-unidades-fijas" type="number" step="1" min="0" value="0" />
+              </div>
+
+              <div class="form-group">
+                <label for="op-peso-recepcion">Peso Final / Recepción Real (kg)</label>
+                <input id="op-peso-recepcion" type="number" step="0.01" min="0" placeholder="Opcional: si difiere genera merma" />
+                <small class="helper-text">Si es menor al peso de paños/piezas, la diferencia se registra como merma.</small>
+              </div>
+
+              <div class="form-group">
+                <label for="op-foto-input">Evidencia Fotográfica (Automática al tomar/subir)</label>
+                <input id="op-foto-input" type="file" accept="image/*" capture="environment" />
+              </div>
+            </div>
+
+            <!-- PESAJE DE PAÑOS / PIEZAS (SIN "CONTROL AEROPORTUARIO") -->
+            <div id="op-piezas-panel" class="airport-panel">
               <div class="airport-header">
                 <div>
-                  <h4>Control Aeroportuario — Pesaje de Paños / Piezas</h4>
-                  <p class="helper-text">Registre cada paño o pieza al pasar por la balanza; el total se calcula al instante.</p>
+                  <h4>Pesaje de Paños / Piezas (Queso Duro — Pieza por Pieza)</h4>
+                  <p class="helper-text">Registre cada paño o pieza con su peso y su precio específico de compra o venta (el valor de una pieza puede subir o bajar en pocos días).</p>
                 </div>
                 <div class="airport-kpis">
-                  <div class="mini-kpi">
-                    <span>Paños</span>
-                    <strong id="op-aero-count">0</strong>
-                  </div>
-                  <div class="mini-kpi">
-                    <span>Peso Total (kg)</span>
-                    <strong id="op-aero-kg">0.00</strong>
-                  </div>
-                  <div class="mini-kpi">
-                    <span>Subtotal Kg</span>
-                    <strong id="op-aero-total">0.00</strong>
-                  </div>
+                  <div class="mini-kpi"><span>Piezas</span><strong id="op-aero-count">0</strong></div>
+                  <div class="mini-kpi"><span>Total kg</span><strong id="op-aero-kg">0.00</strong></div>
+                  <div class="mini-kpi"><span>Merma auto</span><strong id="op-merma-auto-kg">0.00 kg</strong></div>
                 </div>
               </div>
 
               <div class="airport-input-row">
-                <input
-                  type="number"
-                  id="op-peso-input"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="Peso del paño (kg) ej. 4.85"
-                />
-                <input
-                  type="number"
-                  id="op-tarifa-kg-input"
-                  step="0.01"
-                  min="0"
-                  placeholder="Precio / costo por kg"
-                />
-                <button type="button" id="btn-op-add-peso" class="btn-primary">
-                  + Registrar Paño
-                </button>
-                <button type="button" id="btn-op-clear-pesos" class="btn-danger-outline">
-                  Limpiar Lote
-                </button>
+                <input id="op-peso-input" type="number" step="0.01" min="0.01" placeholder="Peso pieza/paño (kg)" />
+                <input id="op-pieza-precio-compra" type="number" step="0.01" min="0" placeholder="Precio compra pieza ($)" />
+                <input id="op-pieza-precio-venta" type="number" step="0.01" min="0" placeholder="Precio venta pieza ($)" />
+                <button type="button" id="btn-op-add-peso" class="btn-secondary">+ Agregar Pieza</button>
+                <button type="button" id="btn-op-clear-pesos" class="btn-ghost">Limpiar Piezas</button>
               </div>
 
               <div id="op-pesos-list" class="tags-list"></div>
             </div>
 
+            <!-- BLOQUE BIMONETARIO LADO A LADO + TASA JUSTO DEBAJO -->
             <div class="form-actions-bar">
-              <div class="total-highlight">
-                Total Operación: <strong id="op-total-display">0.00</strong>
+              <div class="bimoneda-summary-box">
+                <div class="bimoneda-row">
+                  <div class="moneda-card">
+                    <span>Total en Bolívares (Bs.)</span>
+                    <strong id="op-total-bs">0,00 Bs.</strong>
+                  </div>
+                  <div class="moneda-card">
+                    <span>Equivalente en Dólares ($)</span>
+                    <strong id="op-total-display">$0,00</strong>
+                  </div>
+                </div>
+                <div class="tasa-debajo-linea">
+                  Tasa aplicada del día: <strong id="op-tasa-mostrada">1,00 Bs. / $</strong>
+                </div>
               </div>
-              <button type="button" id="btn-guardar-operacion" class="btn-primary btn-lg">
-                Guardar Operación
-              </button>
+
+              <button type="button" id="btn-guardar-operacion" class="btn-primary btn-lg">Guardar Operación</button>
             </div>
           </div>
 
-          <!-- HISTORIAL UNIFICADO CON FILTROS -->
+          <!-- HISTORIAL CON FILTRO POR COMPRADOR / PRODUCTOR -->
           <div class="card">
             <div class="card-header-row">
-              <h3>Historial de Compras y Órdenes de Despacho</h3>
+              <h3>Historial de Compras y Despachos</h3>
               <div class="filter-bar">
                 <select id="op-filtro-tipo">
-                  <option value="todos">Todos los movimientos</option>
+                  <option value="todos">Todos los tipos</option>
                   <option value="compra">Solo Compras</option>
-                  <option value="venta">Solo Órdenes de Despacho</option>
+                  <option value="venta">Solo Ventas / Despachos</option>
                 </select>
-                <label>Desde <input type="date" id="op-desde" /></label>
-                <label>Hasta <input type="date" id="op-hasta" /></label>
+                <select id="op-filtro-contraparte">
+                  <option value="todos">Todos (Productor / Comprador)</option>
+                </select>
+                <input id="op-desde" type="date" aria-label="Desde" />
+                <input id="op-hasta" type="date" aria-label="Hasta" />
                 <button type="button" id="btn-filtrar-op" class="btn-secondary">Filtrar</button>
-                <button type="button" id="btn-limpiar-filtro-op" class="btn-ghost">Todo</button>
+                <button type="button" id="btn-limpiar-filtro-op" class="btn-ghost">Limpiar</button>
               </div>
             </div>
 
@@ -214,12 +219,12 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Fecha</th>
-                    <th>Tipo / Ref</th>
-                    <th>Contraparte</th>
-                    <th>Producto</th>
-                    <th>Detalle / Paños</th>
-                    <th>Total</th>
+                    <th>Fecha / GPS / Evidencia</th>
+                    <th>Tipo / Ref.</th>
+                    <th>Productor / Comprador</th>
+                    <th>Producto / Unidad</th>
+                    <th>Detalle Piezas / Merma</th>
+                    <th>Monto Bs. y $ (Tasa)</th>
                     <th>Acciones</th>
                   </tr>
                 </thead>
@@ -229,34 +234,120 @@
           </div>
         </section>
 
-        <!-- 2. BALANCE Y GASTOS (FUSIONADO) -->
+        <!-- 2. PRODUCTOS -->
+        <section id="tab-productos" class="tab-panel">
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h3>Catálogo de Productos y Precios por Unidad</h3>
+                <p class="helper-text">Defina cada rubro, su unidad de medida (con botón <strong>+</strong> para agregar nuevas unidades) y sus precios de compra y venta en Bs. y $.</p>
+              </div>
+              <div class="form-group" style="min-width:220px;">
+                <label for="prod-tasa-referencia">Tasa del Día para Cálculo (Bs./$)</label>
+                <input id="prod-tasa-referencia" type="number" step="0.01" min="0.01" value="48.50" />
+              </div>
+            </div>
+
+            <form id="form-producto-catalog" class="grid-form">
+              <div class="form-group">
+                <label for="prod-cat-nombre">Nombre del Producto / Rubro</label>
+                <input id="prod-cat-nombre" type="text" required placeholder="Ej: Queso Duro Llanero" />
+              </div>
+
+              <div class="form-group">
+                <label for="prod-cat-modalidad">Modalidad de Pesaje / Conteo</label>
+                <select id="prod-cat-modalidad">
+                  <option value="peso_variable">Por Pieza / Paño (Peso variable kg)</option>
+                  <option value="unidad_estandar">Por Unidad / Empaque estándar</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="prod-cat-unidad">Unidad de Medida</label>
+                <div class="input-with-plus">
+                  <select id="prod-cat-unidad"></select>
+                  <button type="button" id="btn-add-unidad-medida" class="btn-plus" title="Agregar unidad de medida">+</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="prod-cat-compra-usd">Precio de Compra ($)</label>
+                <input id="prod-cat-compra-usd" type="number" step="0.01" min="0" value="0" />
+              </div>
+
+              <div class="form-group">
+                <label for="prod-cat-compra-bs">Precio de Compra (Bs.)</label>
+                <input id="prod-cat-compra-bs" type="number" step="0.01" min="0" value="0" />
+              </div>
+
+              <div class="form-group">
+                <label for="prod-cat-venta-usd">Precio de Venta ($)</label>
+                <input id="prod-cat-venta-usd" type="number" step="0.01" min="0" value="0" />
+              </div>
+
+              <div class="form-group">
+                <label for="prod-cat-venta-bs">Precio de Venta (Bs.)</label>
+                <input id="prod-cat-venta-bs" type="number" step="0.01" min="0" value="0" />
+              </div>
+
+              <div class="form-group align-end">
+                <button type="submit" class="btn-primary full-width">Guardar Producto</button>
+              </div>
+            </form>
+
+            <div class="bimoneda-summary-box" style="margin-top:16px;">
+              <div class="bimoneda-row">
+                <div class="moneda-card">
+                  <span>Precio Venta en Bs.</span>
+                  <strong id="prod-preview-venta-bs">0,00 Bs.</strong>
+                </div>
+                <div class="moneda-card">
+                  <span>Precio Venta en $</span>
+                  <strong id="prod-preview-venta-usd">$0,00</strong>
+                </div>
+              </div>
+              <div class="tasa-debajo-linea">
+                Tasa activa: <strong id="prod-tasa-mostrada">48,50 Bs. / $</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Productos Registrados</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Producto</th>
+                    <th>Modalidad</th>
+                    <th>Unidad de Medida</th>
+                    <th>Compra (Bs. y $)</th>
+                    <th>Venta (Bs. y $)</th>
+                    <th>Tasa Referencia</th>
+                  </tr>
+                </thead>
+                <tbody id="productos-catalog-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. BALANCE Y GASTOS -->
         <section id="tab-balance" class="tab-panel">
           <div class="kpi-grid">
-            <div class="kpi-card">
-              <span>Ingresos por Órdenes de Despacho</span>
-              <strong id="kpi-ventas">0.00</strong>
-            </div>
-            <div class="kpi-card">
-              <span>Egresos por Compras</span>
-              <strong id="kpi-compras">0.00</strong>
-            </div>
-            <div class="kpi-card">
-              <span>Gastos Operativos y Ajustes</span>
-              <strong id="kpi-gastos">0.00</strong>
-            </div>
-            <div class="kpi-card highlight">
-              <span>Balance Neto</span>
-              <strong id="kpi-balance">0.00</strong>
-            </div>
+            <div class="kpi-card"><span>Ventas Totales</span><strong id="kpi-ventas">0,00</strong></div>
+            <div class="kpi-card"><span>Compras Totales</span><strong id="kpi-compras">0,00</strong></div>
+            <div class="kpi-card"><span>Gastos + Reclamos</span><strong id="kpi-gastos">0,00</strong></div>
+            <div class="kpi-card highlight"><span>Balance Neto</span><strong id="kpi-balance">0,00</strong></div>
           </div>
 
           <div class="grid-2-cols">
             <div class="card">
-              <h3>Top 5 Mensual — Productores (Compras)</h3>
+              <h3>Top 5 Productores del Mes</h3>
               <ol id="top5-productores" class="ranking-list"></ol>
             </div>
             <div class="card">
-              <h3>Top 5 Mensual — Compradores (Despachos)</h3>
+              <h3>Top 5 Compradores del Mes</h3>
               <ol id="top5-compradores" class="ranking-list"></ol>
             </div>
           </div>
@@ -265,34 +356,33 @@
             <h3>Registrar Gasto Operativo</h3>
             <form id="form-gasto" class="grid-form">
               <div class="form-group">
-                <label for="gasto-concepto">Concepto</label>
-                <input type="text" id="gasto-concepto" placeholder="Ej. Combustible, hielo, bolsas, peaje" required />
+                <label for="gasto-concepto">Concepto del Gasto</label>
+                <input id="gasto-concepto" type="text" required placeholder="Ej: Combustible, hielo, bolsas, flete" />
               </div>
               <div class="form-group">
-                <label for="gasto-monto">Monto</label>
-                <input type="number" id="gasto-monto" step="0.01" min="0.01" required />
+                <label for="gasto-monto">Monto ($)</label>
+                <input id="gasto-monto" type="number" step="0.01" min="0.01" required />
               </div>
               <div class="form-group">
                 <label for="gasto-fecha">Fecha</label>
-                <input type="date" id="gasto-fecha" required />
+                <input id="gasto-fecha" type="date" required />
               </div>
               <div class="form-group align-end">
-                <button type="submit" class="btn-primary btn-lg">Guardar Gasto</button>
+                <button type="submit" class="btn-primary full-width">Guardar Gasto</button>
               </div>
             </form>
           </div>
 
           <div class="card">
             <div class="card-header-row">
-              <h3>Historial de Gastos Operativos</h3>
+              <h3>Detalle de Gastos</h3>
               <div class="filter-bar">
-                <label>Desde <input type="date" id="gastos-desde" /></label>
-                <label>Hasta <input type="date" id="gastos-hasta" /></label>
+                <input id="gastos-desde" type="date" />
+                <input id="gastos-hasta" type="date" />
                 <button type="button" id="btn-filtrar-gastos" class="btn-secondary">Filtrar</button>
-                <button type="button" id="btn-limpiar-filtro-gastos" class="btn-ghost">Todo</button>
+                <button type="button" id="btn-limpiar-filtro-gastos" class="btn-ghost">Limpiar</button>
               </div>
             </div>
-
             <div class="table-responsive">
               <table class="data-table">
                 <thead>
@@ -300,7 +390,7 @@
                     <th>Fecha</th>
                     <th>Concepto</th>
                     <th>Monto</th>
-                    <th>Acciones</th>
+                    <th>Acción</th>
                   </tr>
                 </thead>
                 <tbody id="gastos-tbody"></tbody>
@@ -309,39 +399,33 @@
           </div>
         </section>
 
-        <!-- 3. PERSONAS Y PIN -->
+        <!-- 4. PERSONAS Y PIN -->
         <section id="tab-personas" class="tab-panel">
           <div class="card">
-            <h3>Registrar Contraparte y PIN de 4 Dígitos</h3>
-            <p class="helper-text">
-              El rol de Mediador es exclusivo del dueño. Zona/Sector y Frecuencia se calculan automáticamente desde el GPS y el historial real.
-            </p>
+            <h3>Registrar Productor o Comprador</h3>
+            <p class="helper-text">El rol de Mediador es exclusivo del dueño. Zona/Sector y Frecuencia se calculan automáticamente desde el historial real.</p>
             <form id="form-persona" class="grid-form">
               <div class="form-group">
-                <label for="persona-nombre">Nombre Completo / Finca / Comercio</label>
-                <input type="text" id="persona-nombre" required />
+                <label for="persona-nombre">Nombre o Razón Social</label>
+                <input id="persona-nombre" type="text" required placeholder="Ej: Finca La Esperanza" />
               </div>
-
               <div class="form-group">
                 <label for="persona-rol">Tipo de Contraparte</label>
-                <select id="persona-rol" required>
+                <select id="persona-rol">
                   <option value="productor">Productor (Proveedor)</option>
-                  <option value="comprador">Comprador</option>
+                  <option value="comprador">Comprador (Cliente)</option>
                 </select>
               </div>
-
               <div class="form-group">
-                <label for="persona-telefono">Teléfono / WhatsApp</label>
-                <input type="text" id="persona-telefono" placeholder="0414-0000000" />
+                <label for="persona-telefono">Teléfono</label>
+                <input id="persona-telefono" type="tel" placeholder="0414-0000000" />
               </div>
-
               <div class="form-group">
                 <label for="persona-pin">PIN de 4 Dígitos</label>
-                <input type="text" id="persona-pin" inputmode="numeric" maxlength="4" pattern="\d{4}" required />
+                <input id="persona-pin" type="text" inputmode="numeric" maxlength="4" pattern="\d{4}" required placeholder="1234" />
               </div>
-
               <div class="form-group align-end">
-                <button type="submit" class="btn-primary btn-lg">Guardar en Padrón</button>
+                <button type="submit" class="btn-primary full-width">Guardar en Padrón</button>
               </div>
             </form>
           </div>
@@ -355,12 +439,11 @@
                 <span class="semaforo semaforo-rojo">Retrasado</span>
               </div>
             </div>
-
             <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Semáforo</th>
+                    <th>Estado</th>
                     <th>Nombre</th>
                     <th>Tipo</th>
                     <th>Zona Auto (GPS)</th>
@@ -375,138 +458,100 @@
           </div>
         </section>
 
-        <!-- 4. MAPA Y RUTAS -->
+        <!-- 5. MAPA Y RUTAS -->
         <section id="tab-mapa" class="tab-panel">
           <div class="card">
             <div class="card-header-row">
-              <h3>Mapa Operativo — Guárico</h3>
-              <div class="filter-bar">
-                <button type="button" id="btn-map-todos" class="btn-primary">
-                  Mostrar Proveedores y Compradores (1 Clic)
-                </button>
-                <button type="button" id="btn-map-proveedores" class="btn-secondary">Solo Proveedores</button>
-                <button type="button" id="btn-map-compradores" class="btn-secondary">Solo Compradores</button>
+              <div>
+                <h3>Mapa Operativo en Guárico y Sugerencia de Ruta</h3>
+                <p id="ruta-sugerida-texto" class="helper-text">Calculando ruta sugerida según GPS y frecuencia...</p>
               </div>
+              <button type="button" id="btn-centrar-gps" class="btn-secondary">Centrar en mi GPS</button>
             </div>
-            <div id="map-canvas" class="map-box"></div>
+            <div id="mapa-guarico" class="map-box"></div>
           </div>
         </section>
 
-        <!-- 5. CHAT PRIVADO -->
+        <!-- 6. CHAT PRIVADO -->
         <section id="tab-chat" class="tab-panel">
-          <div class="card chat-layout">
+          <div class="card">
             <div class="chat-header-bar">
-              <div class="form-group compact-group">
-                <label for="chat-contacto-select">Seleccionar Proveedor o Comprador</label>
+              <div>
+                <h3>Chat Privado con Productores y Compradores</h3>
+                <p class="helper-text">Selección directa por contraparte registrada.</p>
+              </div>
+              <div class="form-group" style="min-width:260px;">
+                <label for="chat-contacto-select">Conversar con:</label>
                 <select id="chat-contacto-select"></select>
               </div>
-              <div id="chat-contacto-meta" class="helper-text"></div>
             </div>
 
-            <div id="chat-messages" class="chat-messages"></div>
+            <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
 
             <form id="form-chat" class="chat-input-row">
-              <input
-                type="text"
-                id="chat-input"
-                placeholder="Coordine disponibilidad, pedidos, precios o entregas..."
-                required
-              />
+              <input id="chat-texto" type="text" placeholder="Escriba un mensaje..." autocomplete="off" />
               <button type="submit" class="btn-primary">Enviar</button>
             </form>
           </div>
         </section>
 
-        <!-- 6. QUEJAS Y RECLAMOS -->
+        <!-- 7. QUEJAS Y RECLAMOS -->
         <section id="tab-reclamos" class="tab-panel">
           <div class="card">
-            <div class="card-header-row">
-              <h3>Historial y Registro de Quejas y Reclamos</h3>
-              <div class="filter-bar">
-                <select id="reclamos-filtro-tipo">
-                  <option value="todos">Todos los tipos</option>
-                  <option value="compra">Vinculado a Compra</option>
-                  <option value="venta">Vinculado a Orden de Despacho</option>
-                </select>
-                <button type="button" id="btn-aplicar-filtro-reclamos" class="btn-secondary">Filtrar</button>
-              </div>
-            </div>
-
-            <!-- CONTROL AEROPORTUARIO PARA RECLAMOS -->
-            <div class="airport-panel">
-              <div class="airport-header">
-                <div>
-                  <h4>Control Aeroportuario — Piezas / Paños Afectados</h4>
-                  <p class="helper-text">Registre el peso o unidades afectadas en el reclamo para cálculo exacto.</p>
-                </div>
-                <div class="airport-kpis">
-                  <div class="mini-kpi">
-                    <span>Piezas Afectadas</span>
-                    <strong id="reclamo-aero-count">0</strong>
-                  </div>
-                  <div class="mini-kpi">
-                    <span>Kg Afectados</span>
-                    <strong id="reclamo-aero-kg">0.00</strong>
-                  </div>
-                </div>
-              </div>
-
-              <div class="airport-input-row">
-                <input
-                  type="number"
-                  id="reclamo-peso-input"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="Kg afectados en pieza"
-                />
-                <button type="button" id="btn-reclamo-add-peso" class="btn-primary">
-                  + Agregar Pieza Afectada
-                </button>
-                <button type="button" id="btn-reclamo-clear-pesos" class="btn-danger-outline">
-                  Limpiar
-                </button>
-              </div>
-              <div id="reclamo-pesos-list" class="tags-list"></div>
-            </div>
-
+            <h3>Registrar Queja o Reclamo</h3>
             <form id="form-reclamo" class="grid-form">
               <div class="form-group">
-                <label for="reclamo-origen">Operación Asociada</label>
-                <select id="reclamo-origen"></select>
+                <label for="reclamo-tipo">Tipo de Operación</label>
+                <select id="reclamo-tipo">
+                  <option value="compra">Compra (Productor)</option>
+                  <option value="venta">Venta / Orden de Despacho (Comprador)</option>
+                </select>
               </div>
               <div class="form-group">
-                <label for="reclamo-motivo">Motivo del Reclamo</label>
-                <input type="text" id="reclamo-motivo" placeholder="Ej. Merma de peso, temperatura, retraso" required />
+                <label for="reclamo-ref">Operación / Orden Asociada</label>
+                <select id="reclamo-ref"></select>
               </div>
               <div class="form-group">
-                <label for="reclamo-monto">Monto Ajustado / Reclamo</label>
-                <input type="number" id="reclamo-monto" step="0.01" min="0" value="0" />
+                <label for="reclamo-motivo">Motivo</label>
+                <input id="reclamo-motivo" type="text" required placeholder="Ej: Merma de peso, estado del lote, retraso" />
+              </div>
+              <div class="form-group">
+                <label for="reclamo-monto">Ajuste / Monto del Reclamo ($)</label>
+                <input id="reclamo-monto" type="number" step="0.01" min="0" value="0" />
+              </div>
+              <div class="form-group">
+                <label for="reclamo-kg">Kilos Afectados (opcional)</label>
+                <input id="reclamo-kg" type="number" step="0.01" min="0" value="0" />
               </div>
               <div class="form-group align-end">
-                <button type="submit" class="btn-primary">Guardar Reclamo</button>
+                <button type="submit" class="btn-primary full-width">Registrar Reclamo</button>
               </div>
             </form>
+          </div>
 
+          <div class="card">
+            <h3>Historial y Estadísticas de Reclamos</h3>
             <div class="charts-grid">
               <div class="chart-card">
-                <h4>Consolidado de Reclamos por Tipo</h4>
-                <canvas id="chart-reclamos-consolidado"></canvas>
+                <h4>Reclamos por Tipo (Compras vs Ventas)</h4>
+                <canvas id="chart-reclamos-tipo"></canvas>
               </div>
               <div class="chart-card">
-                <h4>Línea de Tiempo — Variabilidad Operativa y Reclamos</h4>
-                <canvas id="chart-variabilidad-timeline"></canvas>
+                <h4>Monto de Reclamos por Mes</h4>
+                <canvas id="chart-reclamos-mes"></canvas>
               </div>
             </div>
-
             <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
                     <th>Fecha</th>
+                    <th>Tipo</th>
                     <th>Referencia</th>
                     <th>Motivo</th>
-                    <th>Detalle Afectado</th>
+                    <th>Kg / Piezas</th>
                     <th>Monto</th>
+                    <th>Acción</th>
                   </tr>
                 </thead>
                 <tbody id="reclamos-tbody"></tbody>
@@ -515,63 +560,63 @@
           </div>
         </section>
 
-        <!-- 7. VEHÍCULOS Y PÓLIZAS (ENFOQUE ASEGURADOR) -->
+        <!-- 8. VEHÍCULOS Y PÓLIZAS -->
         <section id="tab-vehiculos" class="tab-panel">
           <div class="card">
-            <h3>Registro y Evaluación de Riesgo Vehicular (Criterio Asegurador)</h3>
+            <h3>Registrar Vehículo y Póliza</h3>
             <form id="form-vehiculo" class="grid-form">
               <div class="form-group">
-                <label for="veh-placa">Placa</label>
-                <input type="text" id="veh-placa" required />
+                <label for="veh-placa">Placa / Identificador</label>
+                <input id="veh-placa" type="text" required placeholder="Ej: AA123BC" />
               </div>
               <div class="form-group">
-                <label for="veh-marca-modelo">Marca / Modelo / Año</label>
-                <input type="text" id="veh-marca-modelo" placeholder="Ej. Toyota Dyna 2018" required />
+                <label for="veh-marca-modelo">Marca, Modelo y Año</label>
+                <input id="veh-marca-modelo" type="text" required placeholder="Ej: Toyota Hilux 2018" />
               </div>
               <div class="form-group">
                 <label for="veh-aseguradora">Aseguradora</label>
-                <input type="text" id="veh-aseguradora" required />
+                <input id="veh-aseguradora" type="text" required placeholder="Ej: Seguros Horizonte" />
               </div>
               <div class="form-group">
                 <label for="veh-poliza">N° de Póliza</label>
-                <input type="text" id="veh-poliza" required />
+                <input id="veh-poliza" type="text" required placeholder="Ej: POL-884920" />
               </div>
               <div class="form-group">
-                <label for="veh-cobertura">Tipo de Cobertura / Riesgo</label>
+                <label for="veh-cobertura">Tipo de Cobertura</label>
                 <select id="veh-cobertura">
-                  <option value="Cobertura Amplia + Carga Perecedera">Cobertura Amplia + Carga Perecedera</option>
-                  <option value="Responsabilidad Civil (RCV) + Exceso">Responsabilidad Civil (RCV) + Exceso</option>
-                  <option value="Todo Riesgo Flota">Todo Riesgo Flota</option>
+                  <option value="Cobertura Amplia">Cobertura Amplia</option>
+                  <option value="Responsabilidad Civil (RCV)">Responsabilidad Civil (RCV)</option>
+                  <option value="Pérdida Total + RCV">Pérdida Total + RCV</option>
                 </select>
               </div>
               <div class="form-group">
                 <label for="veh-vencimiento">Vencimiento de Póliza</label>
-                <input type="date" id="veh-vencimiento" required />
+                <input id="veh-vencimiento" type="date" required />
               </div>
               <div class="form-group">
                 <label for="veh-km">Kilometraje Actual</label>
-                <input type="number" id="veh-km" min="0" step="1" required />
+                <input id="veh-km" type="number" step="1" min="0" required placeholder="Ej: 125000" />
               </div>
               <div class="form-group">
                 <label for="veh-mantenimiento">Último Mantenimiento</label>
-                <input type="date" id="veh-mantenimiento" required />
+                <input id="veh-mantenimiento" type="date" required />
               </div>
-              <div class="form-group align-end">
-                <button type="submit" class="btn-primary btn-lg">Guardar Vehículo</button>
+              <div class="form-group full-span">
+                <button type="submit" class="btn-primary">Guardar Vehículo y Póliza</button>
               </div>
             </form>
           </div>
 
           <div class="card">
-            <h3>Estado de Cobertura y Riesgo de la Flota</h3>
+            <h3>Flota y Estado de Pólizas</h3>
             <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Placa / Unidad</th>
-                    <th>Aseguradora y Póliza</th>
+                    <th>Vehículo</th>
+                    <th>Aseguradora / Póliza</th>
                     <th>Cobertura</th>
-                    <th>Vencimiento / Estado</th>
+                    <th>Vigencia Póliza</th>
                     <th>Km / Mantenimiento</th>
                   </tr>
                 </thead>
@@ -584,69 +629,42 @@
     </div>
   </div>
 
-  <!-- MODAL PARA GESTIONAR TIPOS DE PRODUCTO -->
-  <div id="modal-productos" class="modal hidden" role="dialog" aria-modal="true">
+  <!-- MODAL RECLAMO RÁPIDO DESDE OPERACIONES -->
+  <div id="modal-reclamo-rapido" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-rr-title">
     <div class="modal-card">
       <div class="card-header-row">
-        <h3>Tipos de Producto del Mediador</h3>
-        <button type="button" id="btn-close-modal-productos" class="btn-ghost">✕</button>
+        <h3 id="modal-rr-title">Registrar Reclamo de Operación</h3>
+        <button type="button" id="btn-close-modal-rr" class="btn-ghost">Cerrar</button>
       </div>
-      <form id="form-nuevo-producto" class="grid-form">
-        <div class="form-group">
-          <label for="prod-nombre">Nombre del Producto</label>
-          <input type="text" id="prod-nombre" placeholder="Ej. Queso Duro, Queso Arepero, Mozzarella" required />
-        </div>
-        <div class="form-group">
-          <label for="prod-modalidad">Modalidad de Medida</label>
-          <select id="prod-modalidad">
-            <option value="peso_variable">Paños / Peso Variable (Control Aeroportuario)</option>
-            <option value="unidad_estandar">Unidades / Costo Estándar</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="prod-precio-ref">Precio / Costo Referencia</label>
-          <input type="number" id="prod-precio-ref" step="0.01" min="0" value="0" />
-        </div>
-        <div class="form-group align-end">
-          <button type="submit" class="btn-primary">Agregar Producto</button>
-        </div>
-      </form>
-      <ul id="lista-productos-config" class="simple-list"></ul>
-    </div>
-  </div>
-
-  <!-- MODAL PARA CARGAR RECLAMO DESDE COMPRA U ORDEN DE DESPACHO -->
-  <div id="modal-reclamo-rapido" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="card-header-row">
-        <h3>Registrar Reclamo en la Operación</h3>
-        <button type="button" id="btn-close-modal-reclamo" class="btn-ghost">✕</button>
-      </div>
+      <p id="modal-rr-contexto" class="helper-text"></p>
       <form id="form-reclamo-rapido" class="grid-form">
-        <input type="hidden" id="rapido-ref-id" />
-        <input type="hidden" id="rapido-ref-tipo" />
+        <input type="hidden" id="rr-tipo" />
+        <input type="hidden" id="rr-ref-id" />
         <div class="form-group full-span">
-          <label id="rapido-ref-label">Operación</label>
-        </div>
-        <div class="form-group full-span">
-          <label for="rapido-motivo">Motivo</label>
-          <input type="text" id="rapido-motivo" required />
+          <label for="rr-motivo">Motivo del Reclamo</label>
+          <input id="rr-motivo" type="text" required placeholder="Ej: Diferencia de peso al pesar piezas" />
         </div>
         <div class="form-group">
-          <label for="rapido-kg">Kg Afectados (opcional)</label>
-          <input type="number" id="rapido-kg" step="0.01" min="0" value="0" />
+          <label for="rr-monto">Monto del Reclamo ($)</label>
+          <input id="rr-monto" type="number" step="0.01" min="0" value="0" />
         </div>
         <div class="form-group">
-          <label for="rapido-monto">Monto del Reclamo</label>
-          <input type="number" id="rapido-monto" step="0.01" min="0" value="0" />
+          <label for="rr-kg">Kilos Afectados</label>
+          <input id="rr-kg" type="number" step="0.01" min="0" value="0" />
+        </div>
+        <div class="form-group">
+          <label for="rr-piezas">Cantidad de Piezas/Paños Afectados</label>
+          <input id="rr-piezas" type="number" step="1" min="0" value="0" />
         </div>
         <div class="form-group full-span">
-          <button type="submit" class="btn-primary btn-lg">Guardar Reclamo Vinculado</button>
+          <button type="submit" class="btn-primary full-width">Guardar Reclamo</button>
         </div>
       </form>
     </div>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="app.js"></script>
   <script src="operaciones.js"></script>
   <script src="mapa-rutas.js"></script>
