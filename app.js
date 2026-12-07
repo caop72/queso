@@ -1,468 +1,307 @@
-/**
- * ============================================================================
- * SISTEMA DE GESTIÓN PARA MEDIADOR DE QUESO ARTESANAL (GUÁRICO)
- * ARCHIVO 3: app.js (Controlador Principal, Sesión, PIN/Biometría y API)
- * ============================================================================
- */
-
-const EstadoApp = {
-  apiUrl: (window.CONFIG_APP && window.CONFIG_APP.API_URL) || '',
-  usuario: null,
-  pinActual: '',
-  tasaDia: 50.0,
-  pestanaActiva: 'panel',
-  dashboardCache: null,
-  usuariosCache: [],
-  pollChatTimer: null
+const CONFIG = {
+  API_URL: "https://script.google.com/macros/s/AKfycbx_REEMPLAZAR_CON_TU_URL/exec",
+  STORAGE_KEY: "mediador_queso_guarico_state_v2",
+  MEDIDOR_PIN: "2026"
 };
 
-document.addEventListener('DOMContentLoaded', () => {
-  configurarEventosNavegacionInicial();
-  configurarEventosPINYBiometria();
-  configurarEventosBarraSuperior();
-  configurarEventosPestanas();
-  restaurarTasaGuardada();
-});
+const DEFAULT_PRODUCTS = [
+  { id: "prod-duro", nombre: "Queso Duro", modalidad: "peso_variable", precioRef: 0 },
+  { id: "prod-arepero", nombre: "Queso Arepero", modalidad: "unidad_estandar", precioRef: 0 },
+  { id: "prod-mozzarella", nombre: "Queso Mozzarella", modalidad: "unidad_estandar", precioRef: 0 }
+];
 
-/* ============================================================================
-   COMUNICACIÓN CON GOOGLE APPS SCRIPT
-   ============================================================================ */
+const AppState = {
+  unlocked: false,
+  gps: { lat: 8.9114, lng: -67.3589, zona: "San Juan de los Morros / Guárico", ok: false },
+  personas: [],
+  productos: [...DEFAULT_PRODUCTS],
+  compras: [],
+  ventas: [],
+  gastos: [],
+  reclamos: [],
+  vehiculos: [],
+  mensajes: []
+};
 
-async function llamarBackendGET(paramsObj = {}) {
-  if (!EstadoApp.apiUrl) {
-    throw new Error('Falta configurar la URL del backend en CONFIG_APP.API_URL');
-  }
-  const url = new URL(EstadoApp.apiUrl);
-  Object.keys(paramsObj).forEach((clave) => {
-    if (paramsObj[clave] !== undefined && paramsObj[clave] !== null && paramsObj[clave] !== '') {
-      url.searchParams.set(clave, paramsObj[clave]);
+function loadState() {
+  try {
+    const raw = localStorage.getItem(CONFIG.STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      Object.assign(AppState, parsed);
+      if (!Array.isArray(AppState.productos) || AppState.productos.length === 0) {
+        AppState.productos = [...DEFAULT_PRODUCTS];
+      }
     }
-  });
-
-  const resp = await fetch(url.toString(), { method: 'GET' });
-  const texto = await resp.text();
-  try {
-    return JSON.parse(texto);
   } catch (e) {
-    throw new Error('Respuesta inválida del servidor: ' + texto.slice(0, 140));
+    console.warn("Error cargando estado local:", e);
   }
 }
 
-async function llamarBackendPOST(payloadObj = {}) {
-  if (!EstadoApp.apiUrl) {
-    throw new Error('Falta configurar la URL del backend en CONFIG_APP.API_URL');
-  }
-  // text/plain evita preflight CORS estricto con Google Apps Script Web Apps
-  const resp = await fetch(EstadoApp.apiUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payloadObj)
-  });
-  const texto = await resp.text();
+function saveState() {
   try {
-    return JSON.parse(texto);
+    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(AppState));
   } catch (e) {
-    throw new Error('Respuesta inválida del servidor: ' + texto.slice(0, 140));
+    console.warn("Error guardando estado local:", e);
   }
 }
 
-function obtenerCredencialesActivas() {
-  if (!EstadoApp.usuario || !EstadoApp.pinActual) return {};
+function hoyISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function fmtMoney(n) {
+  const val = Number(n || 0);
+  return val.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function uid(prefix = "id") {
+  return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+}
+
+// DETECCIÓN AUTOMÁTICA DE GPS Y ZONA
+function iniciarGPS() {
+  const pill = document.getElementById("gps-indicator");
+  if (!navigator.geolocation) {
+    if (pill) pill.textContent = "GPS: Manual/Guárico";
+    return;
+  }
+
+  navigator.geolocation.watchPosition(
+    (pos) => {
+      const { latitude, longitude } = pos.coords;
+      AppState.gps = {
+        lat: Number(latitude.toFixed(6)),
+        lng: Number(longitude.toFixed(6)),
+        zona: detectarZonaGuarico(latitude, longitude),
+        ok: true
+      };
+      if (pill) {
+        pill.textContent = `GPS: ${AppState.gps.zona}`;
+        pill.className = "pill pill-ok";
+      }
+      saveState();
+    },
+    () => {
+      if (pill) {
+        pill.textContent = `GPS: ${AppState.gps.zona}`;
+        pill.className = "pill pill-neutral";
+      }
+    },
+    { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 }
+  );
+}
+
+function detectarZonaGuarico(lat, lng) {
+  if (lat > 9.55) return "Eje Norte / Guárico";
+  if (lat < 8.35) return "Eje Sur / Camaguán-Calabozo";
+  if (lng < -67.5) return "Eje Occidental / Calabozo";
+  if (lng > -66.2) return "Eje Oriental / Valle de la Pascua";
+  return "Eje Central / Guárico";
+}
+
+// CÁLCULO AUTOMÁTICO DE FRECUENCIA Y SEMÁFORO DESDE HISTORIAL REAL
+function calcularMetricasContraparte(persona) {
+  const ops = [
+    ...AppState.compras.filter((c) => c.contraparteId === persona.id).map((x) => x.fecha),
+    ...AppState.ventas.filter((v) => v.contraparteId === persona.id).map((x) => x.fecha)
+  ]
+    .filter(Boolean)
+    .sort();
+
+  if (ops.length === 0) {
+    return {
+      frecuenciaTexto: "Sin historial",
+      cicloDias: 7,
+      estado: "amarillo",
+      etiqueta: "Nuevo / Sin ciclo"
+    };
+  }
+
+  let cicloDias = 7;
+  if (ops.length >= 2) {
+    const diffs = [];
+    for (let i = 1; i < ops.length; i++) {
+      const d1 = new Date(ops[i - 1]);
+      const d2 = new Date(ops[i]);
+      const diff = Math.max(1, Math.round((d2 - d1) / 86400000));
+      diffs.push(diff);
+    }
+    cicloDias = Math.max(1, Math.round(diffs.reduce((a, b) => a + b, 0) / diffs.length));
+  }
+
+  const ultimaFecha = new Date(ops[ops.length - 1]);
+  const diasDesdeUltima = Math.max(0, Math.floor((new Date() - ultimaFecha) / 86400000));
+
+  let estado = "verde";
+  let etiqueta = "Al día";
+
+  if (diasDesdeUltima > cicloDias * 1.35) {
+    estado = "rojo";
+    etiqueta = `Retrasado (${diasDesdeUltima}d / ${cicloDias}d)`;
+  } else if (diasDesdeUltima >= cicloDias * 0.85) {
+    estado = "amarillo";
+    etiqueta = `Próximo (${diasDesdeUltima}d / ${cicloDias}d)`;
+  } else {
+    estado = "verde";
+    etiqueta = `Al día (${diasDesdeUltima}d / ${cicloDias}d)`;
+  }
+
   return {
-    id_usuario: EstadoApp.usuario.id_usuario,
-    pin: EstadoApp.pinActual
+    frecuenciaTexto: `Cada ~${cicloDias} días (${ops.length} op.)`,
+    cicloDias,
+    estado,
+    etiqueta
   };
 }
 
-function convertirAUSD(monto, moneda, tasa = EstadoApp.tasaDia) {
-  const val = Number(monto) || 0;
-  const tasaNum = Number(tasa) || 1;
-  if (String(moneda).toUpperCase() === 'USD') {
-    return Number(val.toFixed(2));
+// SINCRONIZACIÓN CON BACKEND APPS SCRIPT
+async function apiCall(payload) {
+  if (!CONFIG.API_URL || CONFIG.API_URL.includes("REEMPLAZAR")) {
+    return { ok: true, localOnly: true };
   }
-  return tasaNum > 0 ? Number((val / tasaNum).toFixed(2)) : 0;
-}
-
-function formatearUSD(monto) {
-  const num = Number(monto) || 0;
-  return '$' + num.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-/* ============================================================================
-   BIENVENIDA Y ACCESO (PIN DE 4 DÍGITOS + BIOMETRÍA OPCIONAL)
-   ============================================================================ */
-
-function configurarEventosNavegacionInicial() {
-  const btnIrAcceso = document.getElementById('btn-ir-acceso');
-  const btnVolverBienvenida = document.getElementById('btn-volver-bienvenida');
-  const btnOlvidePin = document.getElementById('btn-olvide-pin');
-
-  if (btnIrAcceso) {
-    btnIrAcceso.addEventListener('click', () => {
-      mostrarVista('vista-acceso');
-      const telInput = document.getElementById('login-telefono');
-      if (telInput && !telInput.value) {
-        const ultimoTel = localStorage.getItem('qg_ultimo_telefono');
-        if (ultimoTel) telInput.value = ultimoTel;
-      }
-    });
-  }
-
-  if (btnVolverBienvenida) {
-    btnVolverBienvenida.addEventListener('click', () => {
-      limpiarAvisoAcceso();
-      mostrarVista('vista-bienvenida');
-    });
-  }
-
-  if (btnOlvidePin) {
-    btnOlvidePin.addEventListener('click', () => {
-      mostrarAvisoAcceso(
-        'Para restablecer tu PIN de 4 dígitos o revisar un bloqueo de cuenta, comunícate directamente con el administrador. No se requiere correo electrónico.',
-        'ok'
-      );
-    });
-  }
-}
-
-function mostrarVista(idVista) {
-  document.querySelectorAll('.pantalla').forEach((sec) => sec.classList.remove('activa'));
-  const destino = document.getElementById(idVista);
-  if (destino) destino.classList.add('activa');
-}
-
-function configurarEventosPINYBiometria() {
-  const pinInput = document.getElementById('login-pin');
-  const btnBorrar = document.getElementById('btn-pin-borrar');
-  const btnLimpiar = document.getElementById('btn-pin-limpiar');
-  const btnLogin = document.getElementById('btn-login-enviar');
-  const btnBiometria = document.getElementById('btn-biometria');
-
-  document.querySelectorAll('.tecla-pin[data-digito]').forEach((tecla) => {
-    tecla.addEventListener('click', () => {
-      const actual = (pinInput.value || '').replace(/\D/g, '');
-      if (actual.length < 4) {
-        pinInput.value = actual + tecla.dataset.digito;
-        actualizarCasillasPIN(pinInput.value);
-        if (pinInput.value.length === 4) {
-          ejecutarInicioSesion();
-        }
-      }
-    });
+  const resp = await fetch(CONFIG.API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload)
   });
-
-  if (pinInput) {
-    pinInput.addEventListener('input', () => {
-      pinInput.value = pinInput.value.replace(/\D/g, '').slice(0, 4);
-      actualizarCasillasPIN(pinInput.value);
-    });
-
-    pinInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        ejecutarInicioSesion();
-      }
-    });
-  }
-
-  if (btnBorrar) {
-    btnBorrar.addEventListener('click', () => {
-      pinInput.value = (pinInput.value || '').slice(0, -1);
-      actualizarCasillasPIN(pinInput.value);
-    });
-  }
-
-  if (btnLimpiar) {
-    btnLimpiar.addEventListener('click', () => {
-      pinInput.value = '';
-      actualizarCasillasPIN('');
-    });
-  }
-
-  if (btnLogin) {
-    btnLogin.addEventListener('click', () => ejecutarInicioSesion());
-  }
-
-  if (btnBiometria) {
-    btnBiometria.addEventListener('click', () => ejecutarAccesoBiometricoLocal());
-  }
+  return await resp.json();
 }
 
-function actualizarCasillasPIN(valorPin) {
-  const chars = String(valorPin || '').split('');
-  for (let i = 0; i < 4; i++) {
-    const box = document.getElementById(`pin-box-${i}`);
-    if (!box) continue;
-    if (chars[i]) {
-      box.textContent = '●';
-      box.classList.add('llena');
-    } else {
-      box.textContent = '•';
-      box.classList.remove('llena');
-    }
-  }
-}
-
-function mostrarAvisoAcceso(texto, tipo = 'error') {
-  const aviso = document.getElementById('mensaje-acceso');
-  if (!aviso) return;
-  aviso.textContent = texto;
-  aviso.className = `aviso-estado ${tipo}`;
-}
-
-function limpiarAvisoAcceso() {
-  const aviso = document.getElementById('mensaje-acceso');
-  if (!aviso) return;
-  aviso.textContent = '';
-  aviso.className = 'aviso-estado oculto';
-}
-
-async function ejecutarInicioSesion(telefonoForzado = null, pinForzado = null) {
-  const telInput = document.getElementById('login-telefono');
-  const pinInput = document.getElementById('login-pin');
-  const telefono = (telefonoForzado !== null ? telefonoForzado : telInput.value || '').trim();
-  const pin = (pinForzado !== null ? pinForzado : pinInput.value || '').trim();
-
-  if (!telefono) {
-    mostrarAvisoAcceso('Por favor ingresa tu número de teléfono.', 'error');
-    return;
-  }
-  if (!/^\d{4}$/.test(pin)) {
-    mostrarAvisoAcceso('El PIN debe tener exactamente 4 dígitos numéricos.', 'error');
-    return;
-  }
-
-  mostrarAvisoAcceso('Verificando credenciales...', 'ok');
-
+async function sincronizarTodo() {
+  const pill = document.getElementById("sync-indicator");
+  if (pill) pill.textContent = "Sincronizando...";
   try {
-    const resp = await llamarBackendPOST({
-      action: 'login',
-      telefono: telefono,
-      pin: pin
-    });
-
-    if (resp.status !== 'ok') {
-      mostrarAvisoAcceso(resp.mensaje || 'No fue posible iniciar sesión.', 'error');
-      return;
+    const res = await apiCall({ action: "syncAll", state: AppState });
+    if (res && res.state && typeof res.state === "object") {
+      Object.assign(AppState, res.state);
+      saveState();
     }
-
-    EstadoApp.usuario = resp.usuario;
-    EstadoApp.pinActual = pin;
-    localStorage.setItem('qg_ultimo_telefono', telefono);
-
-    // Guardar llave local vinculada al dispositivo para acceso rápido biométrico/equipo si lo desea
-    localStorage.setItem(
-      'qg_acceso_equipo',
-      JSON.stringify({ telefono: telefono, pin: pin, nombre: resp.usuario.nombre })
-    );
-
-    limpiarAvisoAcceso();
-    pinInput.value = '';
-    actualizarCasillasPIN('');
-    iniciarInterfazAutenticada();
-  } catch (err) {
-    mostrarAvisoAcceso('Error de conexión al validar el acceso: ' + err.message, 'error');
-  }
-}
-
-function ejecutarAccesoBiometricoLocal() {
-  const guardadoRaw = localStorage.getItem('qg_acceso_equipo');
-  if (!guardadoRaw) {
-    mostrarAvisoAcceso(
-      'Primero inicia sesión una vez con tu teléfono y PIN de 4 dígitos en este dispositivo para habilitar el acceso rápido local.',
-      'error'
-    );
-    return;
-  }
-  try {
-    const guardado = JSON.parse(guardadoRaw);
-    if (guardado.telefono && guardado.pin) {
-      ejecutarInicioSesion(guardado.telefono, guardado.pin);
-    }
-  } catch (e) {
-    mostrarAvisoAcceso('No se pudo leer el acceso guardado del equipo.', 'error');
-  }
-}
-
-function iniciarInterfazAutenticada() {
-  document.querySelectorAll('.pantalla').forEach((sec) => sec.classList.remove('activa'));
-  document.getElementById('app-principal').classList.remove('oculto');
-
-  document.getElementById('nombre-usuario-activo').textContent = EstadoApp.usuario.nombre;
-  document.getElementById('rol-usuario-activo').textContent = EstadoApp.usuario.rol;
-
-  const esMediador = EstadoApp.usuario.rol === 'mediador';
-  document.querySelectorAll('.solo-mediador').forEach((el) => {
-    if (esMediador) {
-      el.classList.remove('oculto-por-rol');
-      el.style.display = '';
-    } else {
-      el.style.display = 'none';
-    }
-  });
-
-  activarPestana('panel');
-  cargarDatosDePestana('panel');
-}
-
-/* ============================================================================
-   BARRA SUPERIOR Y NAVEGACIÓN POR PESTAÑAS
-   ============================================================================ */
-
-function restaurarTasaGuardada() {
-  const tasaGuardada = localStorage.getItem('qg_tasa_dia');
-  const inputTasa = document.getElementById('tasa-dia-global');
-  if (tasaGuardada && Number(tasaGuardada) > 0) {
-    EstadoApp.tasaDia = Number(tasaGuardada);
-    if (inputTasa) inputTasa.value = EstadoApp.tasaDia;
-  }
-}
-
-function configurarEventosBarraSuperior() {
-  const inputTasa = document.getElementById('tasa-dia-global');
-  const btnSalir = document.getElementById('btn-cerrar-sesion');
-
-  if (inputTasa) {
-    inputTasa.addEventListener('change', () => {
-      const nueva = Number(inputTasa.value);
-      if (nueva > 0) {
-        EstadoApp.tasaDia = nueva;
-        localStorage.setItem('qg_tasa_dia', String(nueva));
-        if (typeof actualizarPreviewsMoneda === 'function') {
-          actualizarPreviewsMoneda();
-        }
-      }
-    });
-  }
-
-  if (btnSalir) {
-    btnSalir.addEventListener('click', () => {
-      EstadoApp.usuario = null;
-      EstadoApp.pinActual = '';
-      if (EstadoApp.pollChatTimer) clearInterval(EstadoApp.pollChatTimer);
-      document.getElementById('app-principal').classList.add('oculto');
-      mostrarVista('vista-bienvenida');
-    });
-  }
-}
-
-function configurarEventosPestanas() {
-  document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const tabName = btn.dataset.tab;
-      activarPestana(tabName);
-      cargarDatosDePestana(tabName);
-    });
-  });
-}
-
-function activarPestana(tabName) {
-  EstadoApp.pestanaActiva = tabName;
-
-  document.querySelectorAll('.tab-btn').forEach((b) => {
-    b.classList.toggle('activa', b.dataset.tab === tabName);
-  });
-
-  document.querySelectorAll('.tab-contenido').forEach((sec) => {
-    sec.classList.remove('activa');
-  });
-
-  const seccionActiva = document.getElementById(`tab-${tabName}`);
-  if (seccionActiva) {
-    seccionActiva.classList.add('activa');
-  }
-
-  if (EstadoApp.pollChatTimer) {
-    clearInterval(EstadoApp.pollChatTimer);
-    EstadoApp.pollChatTimer = null;
-  }
-
-  if (tabName === 'chat') {
-    EstadoApp.pollChatTimer = setInterval(() => {
-      if (typeof cargarMensajesChatActivos === 'function') {
-        cargarMensajesChatActivos(true);
-      }
-    }, 6000);
-  }
-}
-
-async function cargarDatosDePestana(tabName) {
-  try {
-    if (tabName === 'panel') {
-      const res = await llamarBackendGET({
-        action: 'obtenerDashboard',
-        ...obtenerCredencialesActivas()
-      });
-      if (res.status === 'ok') {
-        EstadoApp.dashboardCache = res.datos;
-        if (typeof renderizarDashboard === 'function') renderizarDashboard(res.datos);
-        if (typeof renderizarBloqueIA === 'function') renderizarBloqueIA('ia-panel', res.ia);
-      }
-    } else if (tabName === 'compras') {
-      const [modRes, dashRes] = await Promise.all([
-        llamarBackendGET({ action: 'obtenerModulo', modulo: 'compras', ...obtenerCredencialesActivas() }),
-        llamarBackendGET({ action: 'obtenerDashboard', ...obtenerCredencialesActivas() })
-      ]);
-      if (modRes.status === 'ok' && typeof renderizarCompras === 'function') {
-        renderizarCompras(modRes.datos);
-        renderizarBloqueIA('ia-compras', modRes.ia);
-      }
-      if (dashRes.status === 'ok') EstadoApp.dashboardCache = dashRes.datos;
-    } else if (tabName === 'ventas-rutas') {
-      const [ventasRes, usrRes] = await Promise.all([
-        llamarBackendGET({ action: 'obtenerModulo', modulo: 'ventas', ...obtenerCredencialesActivas() }),
-        llamarBackendGET({ action: 'obtenerModulo', modulo: 'usuarios', ...obtenerCredencialesActivas() })
-      ]);
-      if (usrRes.status === 'ok') EstadoApp.usuariosCache = usrRes.datos || [];
-      if (ventasRes.status === 'ok' && typeof renderizarVentas === 'function') {
-        renderizarVentas(ventasRes.datos);
-        renderizarBloqueIA('ia-ventas', ventasRes.ia);
-      }
-      if (typeof inicializarORefrescarMapa === 'function') {
-        inicializarORefrescarMapa(EstadoApp.usuariosCache);
-      }
-    } else if (tabName === 'gastos') {
-      const res = await llamarBackendGET({ action: 'obtenerModulo', modulo: 'gastos', ...obtenerCredencialesActivas() });
-      if (res.status === 'ok' && typeof renderizarGastos === 'function') {
-        renderizarGastos(res.datos);
-        renderizarBloqueIA('ia-gastos', res.ia);
-      }
-    } else if (tabName === 'solicitudes') {
-      const res = await llamarBackendGET({ action: 'obtenerModulo', modulo: 'solicitudes', ...obtenerCredencialesActivas() });
-      if (res.status === 'ok' && typeof renderizarSolicitudes === 'function') {
-        renderizarSolicitudes(res.datos);
-        renderizarBloqueIA('ia-solicitudes', res.ia);
-      }
-    } else if (tabName === 'chat') {
-      if (typeof prepararSelectorChat === 'function') await prepararSelectorChat();
-      if (typeof cargarMensajesChatActivos === 'function') await cargarMensajesChatActivos(false);
-    } else if (tabName === 'reclamos') {
-      const res = await llamarBackendGET({ action: 'obtenerModulo', modulo: 'reclamos', ...obtenerCredencialesActivas() });
-      if (res.status === 'ok' && typeof renderizarReclamos === 'function') {
-        renderizarReclamos(res.datos);
-        renderizarBloqueIA('ia-reclamos', res.ia);
-      }
-    } else if (tabName === 'contabilidad') {
-      const dashRes = await llamarBackendGET({ action: 'obtenerDashboard', ...obtenerCredencialesActivas() });
-      if (dashRes.status === 'ok') {
-        EstadoApp.dashboardCache = dashRes.datos;
-        if (typeof renderizarContabilidadYTop5 === 'function') renderizarContabilidadYTop5(dashRes.datos);
-        if (typeof renderizarBloqueIA === 'function') renderizarBloqueIA('ia-contabilidad', dashRes.ia);
-      }
-    } else if (tabName === 'vehiculos') {
-      const res = await llamarBackendGET({ action: 'obtenerModulo', modulo: 'incidentes', ...obtenerCredencialesActivas() });
-      if (res.status === 'ok' && typeof renderizarIncidentesVehiculos === 'function') {
-        renderizarIncidentesVehiculos(res.datos);
-        renderizarBloqueIA('ia-vehiculos', res.ia);
-      }
-    } else if (tabName === 'usuarios') {
-      const res = await llamarBackendGET({ action: 'obtenerModulo', modulo: 'usuarios', ...obtenerCredencialesActivas() });
-      if (res.status === 'ok') {
-        EstadoApp.usuariosCache = res.datos || [];
-        if (typeof renderizarUsuariosYBloqueos === 'function') renderizarUsuariosYBloqueos(EstadoApp.usuariosCache);
-      }
+    renderTodo();
+    if (pill) {
+      pill.textContent = "Sincronizado";
+      pill.className = "pill pill-ok";
     }
   } catch (err) {
-    console.error('Error al cargar pestaña:', err);
+    if (pill) {
+      pill.textContent = "Modo Local";
+      pill.className = "pill pill-neutral";
+    }
   }
 }
+
+function renderTodo() {
+  renderPersonas();
+  renderSelectsContrapartes();
+  renderSelectsProductos();
+  renderCompras();
+  renderVentas();
+  renderGastos();
+  renderReclamos();
+  renderContabilidad();
+  renderVehiculos();
+  renderChatSelect();
+  renderMensajesChat();
+  if (typeof renderMapa === "function") renderMapa();
+  if (typeof renderGraficosReclamos === "function") renderGraficosReclamos();
+}
+
+// NAVEGACIÓN Y BLOQUEO PIN
+function initNavigation() {
+  const titles = {
+    compras: "Compras",
+    ventas: "Orden de Despacho",
+    gastos: "Gastos",
+    personas: "Personas y PIN",
+    mapa: "Mapa y Rutas",
+    chat: "Chat Privado",
+    reclamos: "Quejas y Reclamos",
+    contabilidad: "Contabilidad y Balance",
+    vehiculos: "Vehículos y Pólizas"
+  };
+
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+
+      btn.classList.add("active");
+      const panel = document.getElementById(`tab-${tab}`);
+      if (panel) panel.classList.add("active");
+
+      const titleEl = document.getElementById("active-section-title");
+      if (titleEl) titleEl.textContent = titles[tab] || tab;
+
+      document.getElementById("sidebar")?.classList.remove("open");
+
+      if (tab === "mapa" && typeof redibujarMapa === "function") {
+        setTimeout(redibujarMapa, 120);
+      }
+      if (tab === "contabilidad") renderContabilidad();
+      if (tab === "reclamos" && typeof renderGraficosReclamos === "function") {
+        setTimeout(renderGraficosReclamos, 100);
+      }
+    });
+  });
+
+  document.getElementById("btn-toggle-nav")?.addEventListener("click", () => {
+    document.getElementById("sidebar")?.classList.toggle("open");
+  });
+
+  document.getElementById("btn-lock-app")?.addEventListener("click", () => {
+    AppState.unlocked = false;
+    document.getElementById("app-shell").classList.add("hidden");
+    document.getElementById("login-screen").classList.remove("hidden");
+    document.getElementById("pin-input").value = "";
+  });
+
+  document.getElementById("btn-sync-now")?.addEventListener("click", sincronizarTodo);
+}
+
+function initLogin() {
+  const pinInput = document.getElementById("pin-input");
+  const statusEl = document.getElementById("login-status");
+
+  document.querySelectorAll(".key-btn[data-key]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (pinInput.value.length < 4) {
+        pinInput.value += btn.dataset.key;
+      }
+    });
+  });
+
+  document.getElementById("btn-clear-pin")?.addEventListener("click", () => {
+    pinInput.value = "";
+    statusEl.textContent = "";
+  });
+
+  document.getElementById("btn-login")?.addEventListener("click", () => {
+    if (pinInput.value === CONFIG.MEDIDOR_PIN) {
+      AppState.unlocked = true;
+      statusEl.textContent = "";
+      document.getElementById("login-screen").classList.add("hidden");
+      document.getElementById("app-shell").classList.remove("hidden");
+      renderTodo();
+      if (typeof redibujarMapa === "function") setTimeout(redibujarMapa, 150);
+    } else {
+      statusEl.textContent = "PIN incorrecto. Intente nuevamente.";
+      pinInput.value = "";
+    }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  loadState();
+  initLogin();
+  initNavigation();
+  iniciarGPS();
+
+  document.getElementById("compra-fecha").value = hoyISO();
+  document.getElementById("venta-fecha").value = hoyISO();
+  document.getElementById("gasto-fecha").value = hoyISO();
+  document.getElementById("veh-vencimiento").value = hoyISO();
+  document.getElementById("veh-mantenimiento").value = hoyISO();
+
+  renderTodo();
+});
