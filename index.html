@@ -55,7 +55,7 @@
         <button type="button" id="btn-toggle-nav" class="btn-icon" aria-label="Menú">☰</button>
         <div>
           <span class="topbar-tag">MEDIADOR ÚNICO · GUÁRICO</span>
-          <h2 id="active-section-title">Compras</h2>
+          <h2 id="active-section-title">Compras y Despacho</h2>
         </div>
       </div>
 
@@ -69,14 +69,12 @@
     <div class="workspace">
       <aside id="sidebar" class="sidebar">
         <nav class="nav-list">
-          <button type="button" class="nav-btn active" data-tab="compras">Compras</button>
-          <button type="button" class="nav-btn" data-tab="ventas">Orden de Despacho</button>
-          <button type="button" class="nav-btn" data-tab="gastos">Gastos</button>
+          <button type="button" class="nav-btn active" data-tab="operaciones">Compras y Despacho</button>
+          <button type="button" class="nav-btn" data-tab="balance">Balance y Gastos</button>
           <button type="button" class="nav-btn" data-tab="personas">Personas y PIN</button>
           <button type="button" class="nav-btn" data-tab="mapa">Mapa y Rutas</button>
           <button type="button" class="nav-btn" data-tab="chat">Chat Privado</button>
           <button type="button" class="nav-btn" data-tab="reclamos">Quejas y Reclamos</button>
-          <button type="button" class="nav-btn" data-tab="contabilidad">Contabilidad y Balance</button>
           <button type="button" class="nav-btn" data-tab="vehiculos">Vehículos y Pólizas</button>
         </nav>
 
@@ -86,53 +84,58 @@
       </aside>
 
       <main class="main-content">
-        <!-- 1. COMPRAS -->
-        <section id="tab-compras" class="tab-panel active">
+        <!-- 1. COMPRAS Y ORDEN DE DESPACHO (FUSIONADO) -->
+        <section id="tab-operaciones" class="tab-panel active">
           <div class="card">
             <div class="card-header-row">
-              <h3>Nueva Compra</h3>
+              <h3>Registrar Compra u Orden de Despacho</h3>
               <button type="button" id="btn-open-product-manager" class="btn-secondary">
                 Configurar Productos
               </button>
             </div>
 
-            <form id="form-compra" class="grid-form">
+            <form id="form-operacion" class="grid-form">
               <div class="form-group">
-                <label for="compra-tipo-contraparte">1. Tipo de Contraparte</label>
-                <select id="compra-tipo-contraparte" required>
-                  <option value="productor">Productor (Proveedor)</option>
-                  <option value="comprador">Comprador</option>
+                <label for="op-tipo">1. Tipo de Operación</label>
+                <select id="op-tipo" required>
+                  <option value="compra">Compra a Productor (Proveedor)</option>
+                  <option value="venta">Orden de Despacho a Comprador</option>
                 </select>
               </div>
 
               <div class="form-group">
-                <label for="compra-contraparte">2. Seleccionar del Padrón</label>
-                <select id="compra-contraparte" required></select>
+                <label id="op-contraparte-label" for="op-contraparte">2. Seleccionar Productor</label>
+                <select id="op-contraparte" required></select>
+              </div>
+
+              <div class="form-group" id="op-orden-group" style="display: none;">
+                <label for="op-orden">Orden de Despacho</label>
+                <input type="text" id="op-orden" placeholder="Ej. OD-1024 (opcional)" />
               </div>
 
               <div class="form-group">
-                <label for="compra-producto">3. Tipo de Producto</label>
-                <select id="compra-producto" required></select>
-              </div>
-
-              <div class="form-group" id="compra-precio-unit-group">
-                <label for="compra-precio-unitario">Precio Estándar Unitario (Bs / USD)</label>
-                <input type="number" id="compra-precio-unitario" step="0.01" min="0" value="0" />
-              </div>
-
-              <div class="form-group" id="compra-unidades-group">
-                <label for="compra-unidades-fijas">Cantidad de Unidades</label>
-                <input type="number" id="compra-unidades-fijas" step="1" min="0" value="0" />
+                <label for="op-producto">3. Tipo de Producto</label>
+                <select id="op-producto" required></select>
               </div>
 
               <div class="form-group">
-                <label for="compra-fecha">Fecha</label>
-                <input type="date" id="compra-fecha" required />
+                <label for="op-precio-unitario">Precio / Costo Unitario</label>
+                <input type="number" id="op-precio-unitario" step="0.01" min="0" value="0" />
+              </div>
+
+              <div class="form-group">
+                <label for="op-unidades-fijas">Cantidad de Unidades</label>
+                <input type="number" id="op-unidades-fijas" step="1" min="0" value="0" />
+              </div>
+
+              <div class="form-group">
+                <label for="op-fecha">Fecha</label>
+                <input type="date" id="op-fecha" required />
               </div>
             </form>
 
-            <!-- PANEL TIPO CONTROL AEROPORTUARIO (PAÑOS / PIEZAS DE PESO VARIABLE) -->
-            <div id="compra-aeropuerto-panel" class="airport-panel">
+            <!-- PANEL TIPO CONTROL AEROPORTUARIO -->
+            <div id="op-aeropuerto-panel" class="airport-panel">
               <div class="airport-header">
                 <div>
                   <h4>Control Aeroportuario — Pesaje de Paños / Piezas</h4>
@@ -141,15 +144,15 @@
                 <div class="airport-kpis">
                   <div class="mini-kpi">
                     <span>Paños</span>
-                    <strong id="compra-aero-count">0</strong>
+                    <strong id="op-aero-count">0</strong>
                   </div>
                   <div class="mini-kpi">
                     <span>Peso Total (kg)</span>
-                    <strong id="compra-aero-kg">0.00</strong>
+                    <strong id="op-aero-kg">0.00</strong>
                   </div>
                   <div class="mini-kpi">
-                    <span>Monto Estimado</span>
-                    <strong id="compra-aero-total">0.00</strong>
+                    <span>Subtotal Kg</span>
+                    <strong id="op-aero-total">0.00</strong>
                   </div>
                 </div>
               </div>
@@ -157,48 +160,53 @@
               <div class="airport-input-row">
                 <input
                   type="number"
-                  id="compra-peso-input"
+                  id="op-peso-input"
                   step="0.01"
                   min="0.01"
                   placeholder="Peso del paño (kg) ej. 4.85"
                 />
                 <input
                   type="number"
-                  id="compra-tarifa-kg-input"
+                  id="op-tarifa-kg-input"
                   step="0.01"
                   min="0"
-                  placeholder="Precio por kg"
+                  placeholder="Precio / costo por kg"
                 />
-                <button type="button" id="btn-compra-add-peso" class="btn-primary">
+                <button type="button" id="btn-op-add-peso" class="btn-primary">
                   + Registrar Paño
                 </button>
-                <button type="button" id="btn-compra-clear-pesos" class="btn-danger-outline">
+                <button type="button" id="btn-op-clear-pesos" class="btn-danger-outline">
                   Limpiar Lote
                 </button>
               </div>
 
-              <div id="compra-pesos-list" class="tags-list"></div>
+              <div id="op-pesos-list" class="tags-list"></div>
             </div>
 
             <div class="form-actions-bar">
               <div class="total-highlight">
-                Total Compra: <strong id="compra-total-display">0.00</strong>
+                Total Operación: <strong id="op-total-display">0.00</strong>
               </div>
-              <button type="button" id="btn-guardar-compra" class="btn-primary btn-lg">
-                Guardar Compra
+              <button type="button" id="btn-guardar-operacion" class="btn-primary btn-lg">
+                Guardar Operación
               </button>
             </div>
           </div>
 
-          <!-- FILTROS Y LISTADO DE COMPRAS -->
+          <!-- HISTORIAL UNIFICADO CON FILTROS -->
           <div class="card">
             <div class="card-header-row">
-              <h3>Historial de Compras</h3>
+              <h3>Historial de Compras y Órdenes de Despacho</h3>
               <div class="filter-bar">
-                <label>Desde <input type="date" id="compras-desde" /></label>
-                <label>Hasta <input type="date" id="compras-hasta" /></label>
-                <button type="button" id="btn-filtrar-compras" class="btn-secondary">Filtrar</button>
-                <button type="button" id="btn-limpiar-filtro-compras" class="btn-ghost">Todo</button>
+                <select id="op-filtro-tipo">
+                  <option value="todos">Todos los movimientos</option>
+                  <option value="compra">Solo Compras</option>
+                  <option value="venta">Solo Órdenes de Despacho</option>
+                </select>
+                <label>Desde <input type="date" id="op-desde" /></label>
+                <label>Hasta <input type="date" id="op-hasta" /></label>
+                <button type="button" id="btn-filtrar-op" class="btn-secondary">Filtrar</button>
+                <button type="button" id="btn-limpiar-filtro-op" class="btn-ghost">Todo</button>
               </div>
             </div>
 
@@ -207,6 +215,7 @@
                 <thead>
                   <tr>
                     <th>Fecha</th>
+                    <th>Tipo / Ref</th>
                     <th>Contraparte</th>
                     <th>Producto</th>
                     <th>Detalle / Paños</th>
@@ -214,138 +223,44 @@
                     <th>Acciones</th>
                   </tr>
                 </thead>
-                <tbody id="compras-tbody"></tbody>
+                <tbody id="operaciones-tbody"></tbody>
               </table>
             </div>
           </div>
         </section>
 
-        <!-- 2. VENTAS / ORDEN DE DESPACHO -->
-        <section id="tab-ventas" class="tab-panel">
-          <div class="card">
-            <h3>Orden de Despacho</h3>
-            <form id="form-venta" class="grid-form">
-              <div class="form-group">
-                <label for="venta-orden">Orden de Despacho</label>
-                <input type="text" id="venta-orden" placeholder="Ej. OD-1024" />
-              </div>
-
-              <div class="form-group">
-                <label for="venta-tipo-contraparte">Tipo de Contraparte</label>
-                <select id="venta-tipo-contraparte">
-                  <option value="comprador">Comprador</option>
-                  <option value="productor">Productor (Proveedor)</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label for="venta-contraparte">Seleccionar del Padrón</label>
-                <select id="venta-contraparte" required></select>
-              </div>
-
-              <div class="form-group">
-                <label for="venta-producto">Tipo de Producto</label>
-                <select id="venta-producto" required></select>
-              </div>
-
-              <div class="form-group" id="venta-precio-unit-group">
-                <label for="venta-precio-unitario">Precio Estándar Unitario</label>
-                <input type="number" id="venta-precio-unitario" step="0.01" min="0" value="0" />
-              </div>
-
-              <div class="form-group" id="venta-unidades-group">
-                <label for="venta-unidades-fijas">Cantidad de Unidades</label>
-                <input type="number" id="venta-unidades-fijas" step="1" min="0" value="0" />
-              </div>
-
-              <div class="form-group">
-                <label for="venta-fecha">Fecha</label>
-                <input type="date" id="venta-fecha" required />
-              </div>
-            </form>
-
-            <!-- PANEL TIPO CONTROL AEROPORTUARIO EN ORDEN DE DESPACHO -->
-            <div class="airport-panel">
-              <div class="airport-header">
-                <div>
-                  <h4>Control Aeroportuario — Despacho de Paños / Piezas</h4>
-                  <p class="helper-text">Cargue el peso de cada paño despachado para control inmediato.</p>
-                </div>
-                <div class="airport-kpis">
-                  <div class="mini-kpi">
-                    <span>Paños</span>
-                    <strong id="venta-aero-count">0</strong>
-                  </div>
-                  <div class="mini-kpi">
-                    <span>Peso Total (kg)</span>
-                    <strong id="venta-aero-kg">0.00</strong>
-                  </div>
-                  <div class="mini-kpi">
-                    <span>Subtotal</span>
-                    <strong id="venta-aero-total">0.00</strong>
-                  </div>
-                </div>
-              </div>
-
-              <div class="airport-input-row">
-                <input
-                  type="number"
-                  id="venta-peso-input"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="Peso del paño (kg)"
-                />
-                <input
-                  type="number"
-                  id="venta-tarifa-kg-input"
-                  step="0.01"
-                  min="0"
-                  placeholder="Precio venta por kg"
-                />
-                <button type="button" id="btn-venta-add-peso" class="btn-primary">
-                  + Registrar Paño
-                </button>
-                <button type="button" id="btn-venta-clear-pesos" class="btn-danger-outline">
-                  Limpiar Lote
-                </button>
-              </div>
-
-              <div id="venta-pesos-list" class="tags-list"></div>
+        <!-- 2. BALANCE Y GASTOS (FUSIONADO) -->
+        <section id="tab-balance" class="tab-panel">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span>Ingresos por Órdenes de Despacho</span>
+              <strong id="kpi-ventas">0.00</strong>
             </div>
-
-            <div class="form-actions-bar">
-              <div class="total-highlight">
-                Total Orden de Despacho: <strong id="venta-total-display">0.00</strong>
-              </div>
-              <button type="button" id="btn-guardar-venta" class="btn-primary btn-lg">
-                Registrar Orden de Despacho
-              </button>
+            <div class="kpi-card">
+              <span>Egresos por Compras</span>
+              <strong id="kpi-compras">0.00</strong>
+            </div>
+            <div class="kpi-card">
+              <span>Gastos Operativos y Ajustes</span>
+              <strong id="kpi-gastos">0.00</strong>
+            </div>
+            <div class="kpi-card highlight">
+              <span>Balance Neto</span>
+              <strong id="kpi-balance">0.00</strong>
             </div>
           </div>
 
-          <div class="card">
-            <h3>Órdenes de Despacho Registradas</h3>
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Orden de Despacho</th>
-                    <th>Fecha</th>
-                    <th>Contraparte</th>
-                    <th>Producto</th>
-                    <th>Detalle</th>
-                    <th>Total</th>
-                    <th>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody id="ventas-tbody"></tbody>
-              </table>
+          <div class="grid-2-cols">
+            <div class="card">
+              <h3>Top 5 Mensual — Productores (Compras)</h3>
+              <ol id="top5-productores" class="ranking-list"></ol>
+            </div>
+            <div class="card">
+              <h3>Top 5 Mensual — Compradores (Despachos)</h3>
+              <ol id="top5-compradores" class="ranking-list"></ol>
             </div>
           </div>
-        </section>
 
-        <!-- 3. GASTOS -->
-        <section id="tab-gastos" class="tab-panel">
           <div class="card">
             <h3>Registrar Gasto Operativo</h3>
             <form id="form-gasto" class="grid-form">
@@ -369,7 +284,7 @@
 
           <div class="card">
             <div class="card-header-row">
-              <h3>Historial de Gastos</h3>
+              <h3>Historial de Gastos Operativos</h3>
               <div class="filter-bar">
                 <label>Desde <input type="date" id="gastos-desde" /></label>
                 <label>Hasta <input type="date" id="gastos-hasta" /></label>
@@ -394,7 +309,7 @@
           </div>
         </section>
 
-        <!-- 4. PERSONAS Y PIN -->
+        <!-- 3. PERSONAS Y PIN -->
         <section id="tab-personas" class="tab-panel">
           <div class="card">
             <h3>Registrar Contraparte y PIN de 4 Dígitos</h3>
@@ -460,7 +375,7 @@
           </div>
         </section>
 
-        <!-- 5. MAPA Y RUTAS -->
+        <!-- 4. MAPA Y RUTAS -->
         <section id="tab-mapa" class="tab-panel">
           <div class="card">
             <div class="card-header-row">
@@ -477,7 +392,7 @@
           </div>
         </section>
 
-        <!-- 6. CHAT PRIVADO -->
+        <!-- 5. CHAT PRIVADO -->
         <section id="tab-chat" class="tab-panel">
           <div class="card chat-layout">
             <div class="chat-header-bar">
@@ -502,7 +417,7 @@
           </div>
         </section>
 
-        <!-- 7. QUEJAS Y RECLAMOS -->
+        <!-- 6. QUEJAS Y RECLAMOS -->
         <section id="tab-reclamos" class="tab-panel">
           <div class="card">
             <div class="card-header-row">
@@ -600,40 +515,7 @@
           </div>
         </section>
 
-        <!-- 8. CONTABILIDAD, BALANCE Y TOP 5 MENSUAL -->
-        <section id="tab-contabilidad" class="tab-panel">
-          <div class="kpi-grid">
-            <div class="kpi-card">
-              <span>Ingresos por Ventas</span>
-              <strong id="kpi-ventas">0.00</strong>
-            </div>
-            <div class="kpi-card">
-              <span>Egresos por Compras</span>
-              <strong id="kpi-compras">0.00</strong>
-            </div>
-            <div class="kpi-card">
-              <span>Gastos Operativos</span>
-              <strong id="kpi-gastos">0.00</strong>
-            </div>
-            <div class="kpi-card highlight">
-              <span>Balance Neto</span>
-              <strong id="kpi-balance">0.00</strong>
-            </div>
-          </div>
-
-          <div class="grid-2-cols">
-            <div class="card">
-              <h3>Top 5 Mensual — Productores (Compras)</h3>
-              <ol id="top5-productores" class="ranking-list"></ol>
-            </div>
-            <div class="card">
-              <h3>Top 5 Mensual — Compradores (Ventas)</h3>
-              <ol id="top5-compradores" class="ranking-list"></ol>
-            </div>
-          </div>
-        </section>
-
-        <!-- 9. VEHÍCULOS Y PÓLIZAS (ENFOQUE ASEGURADOR) -->
+        <!-- 7. VEHÍCULOS Y PÓLIZAS (ENFOQUE ASEGURADOR) -->
         <section id="tab-vehiculos" class="tab-panel">
           <div class="card">
             <h3>Registro y Evaluación de Riesgo Vehicular (Criterio Asegurador)</h3>
@@ -733,7 +615,7 @@
     </div>
   </div>
 
-  <!-- MODAL PARA CARGAR RECLAMO DESDE COMPRA O VENTA -->
+  <!-- MODAL PARA CARGAR RECLAMO DESDE COMPRA U ORDEN DE DESPACHO -->
   <div id="modal-reclamo-rapido" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="card-header-row">
