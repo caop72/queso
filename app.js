@@ -167,27 +167,44 @@ async function apiCall(payload) {
 
 async function sincronizarTodo() {
   const pill = document.getElementById("sync-indicator");
-  if (pill) pill.textContent = "Sincronizando...";
+  if (pill) {
+    pill.textContent = "Cargando...";
+    pill.className = "pill pill-neutral";
+  }
+
   try {
-    const res = await apiCall({ action: "syncAll", state: { syncPush: false } });
-    if (res && res.ok && res.state && typeof res.state === "object") {
-      if (Array.isArray(res.state.personas)) AppState.personas = res.state.personas;
-      if (Array.isArray(res.state.productos) && res.state.productos.length > 0) AppState.productos = res.state.productos;
-      if (Array.isArray(res.state.compras)) AppState.compras = res.state.compras;
-      if (Array.isArray(res.state.ventas)) AppState.ventas = res.state.ventas;
-      if (Array.isArray(res.state.gastos)) AppState.gastos = res.state.gastos;
-      if (Array.isArray(res.state.reclamos)) AppState.reclamos = res.state.reclamos;
-      if (Array.isArray(res.state.vehiculos)) AppState.vehiculos = res.state.vehiculos;
-      saveState();
-    }
-    renderTodo();
+    const resp = await fetch(CONFIG.API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "syncAll",
+        id_usuario: AppState.sesion?.id_usuario || "USR-001",
+        pin: AppState.sesion?.pin || "1234"
+      })
+    });
+
+    const data = await resp.json();
+    const remoto = data.state || data.datos || {};
+
+    AppState.personas = Array.isArray(remoto.personas) ? remoto.personas : AppState.personas;
+    AppState.productos = Array.isArray(remoto.productos) && remoto.productos.length ? remoto.productos : AppState.productos;
+    AppState.compras = Array.isArray(remoto.compras) ? remoto.compras : [];
+    AppState.ventas = Array.isArray(remoto.ventas) ? remoto.ventas : [];
+    AppState.gastos = Array.isArray(remoto.gastos) ? remoto.gastos : [];
+    AppState.reclamos = Array.isArray(remoto.reclamos) ? remoto.reclamos : [];
+    AppState.vehiculos = Array.isArray(remoto.vehiculos) ? remoto.vehiculos : [];
+
+    if (typeof renderTodo === "function") renderTodo();
+
     if (pill) {
-      pill.textContent = "Sincronizado";
+      const total = AppState.compras.length + AppState.ventas.length;
+      pill.textContent = `Listo (${total})`;
       pill.className = "pill pill-ok";
     }
-  } catch (err) {
+  } catch (e) {
+    console.error("Error al leer desde Sheets:", e);
     if (pill) {
-      pill.textContent = "Modo Local";
+      pill.textContent = "Sin conexión";
       pill.className = "pill pill-neutral";
     }
   }
