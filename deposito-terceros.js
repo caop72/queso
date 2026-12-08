@@ -1,54 +1,164 @@
-function agregarNuevoTipoProductoUI() {
-  const nuevo = prompt("Ingrese el nuevo tipo de producto (ej: Queso de Mano, Queso Palmita):");
-  if (!nuevo) return;
-  const limpio = nuevo.trim();
-  if (!limpio) return;
-  if (!AppState.tiposProducto.some((t) => t.toLowerCase() === limpio.toLowerCase())) {
-    AppState.tiposProducto.push(limpio);
-    saveState();
-  }
-  renderTodo();
-}
+function renderCheckboxesUnidadesModal() {
+  const boxCompra = document.getElementById("merc-unidades-compra-box");
+  const boxVenta = document.getElementById("merc-unidades-venta-box");
 
-function agregarNuevaUnidadMedidaUI(selectIdDestino) {
-  const nueva = prompt("Ingrese el nuevo tipo de unidad (ej: Bandeja, Cesta, Paño, Piezas):");
-  if (!nueva) return;
-  const limpio = nueva.trim();
-  if (!limpio) return;
-  if (!AppState.unidadesMedida.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
-    AppState.unidadesMedida.push(limpio);
-    saveState();
-  }
-  renderSelectsUnidades(selectIdDestino, limpio);
-}
-
-function renderSelectsUnidades(targetSelectId, valorSeleccionado) {
-  ["cmp-unidad", "vta-unidad"].forEach((id) => {
-    const sel = document.getElementById(id);
-    if (!sel) return;
-    const prev = id === targetSelectId && valorSeleccionado ? valorSeleccionado : sel.value;
-    sel.innerHTML = "";
-    AppState.unidadesMedida.forEach((u) => {
-      const opt = document.createElement("option");
-      opt.value = u;
-      opt.textContent = u;
-      sel.appendChild(opt);
+  if (boxCompra) {
+    const prevChecked = new Set(
+      Array.from(boxCompra.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+    );
+    boxCompra.innerHTML = "";
+    AppState.unidadesCompraCatalogo.forEach((u, idx) => {
+      const checked = prevChecked.size > 0 ? prevChecked.has(u) : idx === 0;
+      const lbl = document.createElement("label");
+      lbl.className = "check-pill";
+      lbl.innerHTML = `<input type="checkbox" name="merc-u-compra" value="${u}" ${checked ? "checked" : ""} /> <span>${u}</span>`;
+      boxCompra.appendChild(lbl);
     });
-    if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
-      sel.value = prev;
+  }
+
+  if (boxVenta) {
+    const prevChecked = new Set(
+      Array.from(boxVenta.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+    );
+    boxVenta.innerHTML = "";
+    AppState.unidadesVentaCatalogo.forEach((u, idx) => {
+      const checked = prevChecked.size > 0 ? prevChecked.has(u) : idx === 0 || u === "kg detallados";
+      const lbl = document.createElement("label");
+      lbl.className = "check-pill";
+      lbl.innerHTML = `<input type="checkbox" name="merc-u-venta" value="${u}" ${checked ? "checked" : ""} /> <span>${u}</span>`;
+      boxVenta.appendChild(lbl);
+    });
+  }
+}
+
+function abrirModalNuevoRubro() {
+  const modal = document.getElementById("modal-mercancia");
+  const form = document.getElementById("form-modal-mercancia");
+  if (form) form.reset();
+  const chkDet = document.getElementById("merc-permite-detallado");
+  if (chkDet) chkDet.checked = true;
+  renderCheckboxesUnidadesModal();
+  modal?.classList.remove("hidden");
+  document.getElementById("merc-nombre")?.focus();
+}
+
+function initMercanciaEvents() {
+  document.getElementById("btn-abrir-modal-mercancia")?.addEventListener("click", abrirModalNuevoRubro);
+  document.getElementById("btn-close-modal-mercancia")?.addEventListener("click", () => {
+    document.getElementById("modal-mercancia")?.classList.add("hidden");
+  });
+
+  document.getElementById("btn-modal-add-unidad-compra")?.addEventListener("click", () => {
+    const nueva = prompt("Nueva unidad para Compra (ej: Caja, Saco, Paño, Piezas):");
+    if (!nueva) return;
+    const limpio = nueva.trim();
+    if (!limpio) return;
+    if (!AppState.unidadesCompraCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
+      AppState.unidadesCompraCatalogo.push(limpio);
+      saveState();
     }
+    renderCheckboxesUnidadesModal();
+  });
+
+  document.getElementById("btn-modal-add-unidad-venta")?.addEventListener("click", () => {
+    const nueva = prompt("Nueva unidad para Venta (ej: Cartón, Unidades, kg detallados, Paño):");
+    if (!nueva) return;
+    const limpio = nueva.trim();
+    if (!limpio) return;
+    if (!AppState.unidadesVentaCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
+      AppState.unidadesVentaCatalogo.push(limpio);
+      saveState();
+    }
+    renderCheckboxesUnidadesModal();
+  });
+
+  document.getElementById("form-modal-mercancia")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nombre = (document.getElementById("merc-nombre")?.value || "").trim();
+    if (!nombre) return;
+
+    const unidadesCompra = Array.from(
+      document.querySelectorAll('input[name="merc-u-compra"]:checked')
+    ).map((cb) => cb.value);
+
+    const unidadesVenta = Array.from(
+      document.querySelectorAll('input[name="merc-u-venta"]:checked')
+    ).map((cb) => cb.value);
+
+    const permiteDetallado = Boolean(document.getElementById("merc-permite-detallado")?.checked);
+
+    const finalCompra = unidadesCompra.length > 0 ? unidadesCompra : [AppState.unidadesCompraCatalogo[0]];
+    const finalVenta = unidadesVenta.length > 0 ? unidadesVenta : [AppState.unidadesVentaCatalogo[0]];
+
+    if (permiteDetallado && !finalVenta.includes("kg detallados")) {
+      finalVenta.push("kg detallados");
+    }
+
+    const existente = AppState.catalogoMercancia.find(
+      (r) => r.nombre.toLowerCase() === nombre.toLowerCase()
+    );
+
+    if (existente) {
+      existente.unidadesCompra = finalCompra;
+      existente.unidadesVenta = finalVenta;
+      existente.permiteDetallado = permiteDetallado;
+    } else {
+      AppState.catalogoMercancia.push({
+        id: uid("rub"),
+        nombre,
+        unidadesCompra: finalCompra,
+        unidadesVenta: finalVenta,
+        permiteDetallado
+      });
+    }
+
+    document.getElementById("modal-mercancia")?.classList.add("hidden");
+    saveState();
+    renderTodo();
+  });
+}
+
+function renderMercancia() {
+  const tbody = document.getElementById("mercancia-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+
+  AppState.catalogoMercancia.forEach((rub) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${rub.nombre}</strong></td>
+      <td>${(rub.unidadesCompra || []).map((u) => `<span class="semaforo semaforo-amarillo">${u}</span>`).join(" ")}</td>
+      <td>${(rub.unidadesVenta || []).map((u) => `<span class="semaforo semaforo-verde">${u}</span>`).join(" ")}</td>
+      <td>${rub.permiteDetallado ? "Sí (Paños + kg / kg detallados)" : "Por unidad exacta"}</td>
+      <td><button type="button" class="btn-danger-outline btn-del-rubro">Eliminar</button></td>
+    `;
+    tr.querySelector(".btn-del-rubro").addEventListener("click", () => {
+      if (AppState.catalogoMercancia.length <= 1) {
+        alert("Debe existir al menos un rubro en el catálogo.");
+        return;
+      }
+      if (confirm(`¿Eliminar el rubro "${rub.nombre}" del catálogo?`)) {
+        AppState.catalogoMercancia = AppState.catalogoMercancia.filter((x) => x.id !== rub.id);
+        saveState();
+        renderTodo();
+      }
+    });
+    tbody.appendChild(tr);
   });
 }
 
 function renderChecklistProductosProveedor() {
   const box = document.getElementById("prov-productos-checklist");
   if (!box) return;
+  const prevChecked = new Set(
+    Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+  );
   box.innerHTML = "";
 
-  AppState.tiposProducto.forEach((prod) => {
+  getNombresRubrosMercancia().forEach((prod) => {
     const lbl = document.createElement("label");
     lbl.className = "check-pill";
-    lbl.innerHTML = `<input type="checkbox" name="prov-prod-item" value="${prod}" /> <span>${prod}</span>`;
+    lbl.innerHTML = `<input type="checkbox" name="prov-prod-item" value="${prod}" ${prevChecked.has(prod) ? "checked" : ""} /> <span>${prod}</span>`;
     box.appendChild(lbl);
   });
 }
@@ -56,7 +166,7 @@ function renderChecklistProductosProveedor() {
 function initProveedoresEvents() {
   renderChecklistProductosProveedor();
 
-  document.getElementById("btn-add-tipo-producto")?.addEventListener("click", agregarNuevoTipoProductoUI);
+  document.getElementById("btn-add-tipo-producto")?.addEventListener("click", abrirModalNuevoRubro);
 
   document.getElementById("form-proveedor")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -67,7 +177,7 @@ function initProveedoresEvents() {
     ).map((cb) => cb.value);
 
     if (!tienda || !telefono) return;
-    const productos = seleccionados.length > 0 ? seleccionados : [...AppState.tiposProducto];
+    const productos = seleccionados.length > 0 ? seleccionados : getNombresRubrosMercancia();
 
     const prov = {
       id: uid("prv"),
@@ -125,7 +235,7 @@ function renderProveedores() {
 }
 
 function obtenerProductosDisponiblesParaCliente() {
-  const setProds = new Set(AppState.tiposProducto);
+  const setProds = new Set(getNombresRubrosMercancia());
   AppState.proveedores.forEach((p) => {
     (p.productos || []).forEach((pr) => setProds.add(pr));
   });
@@ -138,13 +248,16 @@ function obtenerProductosDisponiblesParaCliente() {
 function renderChecklistProductosCliente() {
   const box = document.getElementById("cli-productos-checklist");
   if (!box) return;
+  const prevChecked = new Set(
+    Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+  );
   const disponibles = obtenerProductosDisponiblesParaCliente();
   box.innerHTML = "";
 
   disponibles.forEach((prod) => {
     const lbl = document.createElement("label");
     lbl.className = "check-pill";
-    lbl.innerHTML = `<input type="checkbox" name="cli-prod-item" value="${prod}" /> <span>${prod}</span>`;
+    lbl.innerHTML = `<input type="checkbox" name="cli-prod-item" value="${prod}" ${prevChecked.has(prod) ? "checked" : ""} /> <span>${prod}</span>`;
     box.appendChild(lbl);
   });
 }
@@ -244,9 +357,10 @@ function calcularMetricasDeposito() {
       porProducto[key] = {
         producto: key,
         idsLote: [],
-        cantidadComprada: 0,
-        cantidadVendida: 0,
-        unidadesDisponibles: 0,
+        unidadesCompradas: 0,
+        pesoCompradoKg: 0,
+        pesoVendidoKg: 0,
+        pesoDisponibleKg: 0,
         totalInvertidoUsd: 0,
         totalCostoUsd: 0,
         totalVentaNetaUsd: 0,
@@ -261,13 +375,14 @@ function calcularMetricasDeposito() {
   AppState.compras.forEach((c) => {
     const item = asegurar(c.producto);
     const cant = Number(c.cantidad || 0);
-    const precio = Number(c.precioCompraUsd || 0);
-    const total = Number(c.totalUsd || cant * precio);
+    const kgTot = Number(c.kgTotales || cant);
+    const total = Number(c.totalUsd || 0);
 
     if (c.id && !item.idsLote.includes(c.id)) {
       item.idsLote.push(c.id);
     }
-    item.cantidadComprada += cant;
+    item.unidadesCompradas += cant;
+    item.pesoCompradoKg += kgTot;
     item.totalInvertidoUsd += total;
   });
 
@@ -282,7 +397,7 @@ function calcularMetricasDeposito() {
         ? Number(v.totalVentaNetoUsd)
         : Number((kilosNetos * precioVenta).toFixed(2));
 
-    item.cantidadVendida += kilosNetos;
+    item.pesoVendidoKg += kilosNetos;
     item.totalVentaNetaUsd += totalVentaNeta;
   });
 
@@ -293,20 +408,20 @@ function calcularMetricasDeposito() {
   let totalGananciaGlobal = 0;
 
   Object.values(porProducto).forEach((item) => {
-    const costoUnitPromedio =
-      item.cantidadComprada > 0 ? item.totalInvertidoUsd / item.cantidadComprada : 0;
+    const costoPorKg =
+      item.pesoCompradoKg > 0 ? item.totalInvertidoUsd / item.pesoCompradoKg : 0;
 
-    item.unidadesDisponibles = Number(
-      Math.max(0, item.cantidadComprada - item.cantidadVendida).toFixed(2)
+    item.pesoDisponibleKg = Number(
+      Math.max(0, item.pesoCompradoKg - item.pesoVendidoKg).toFixed(2)
     );
-    item.totalCostoUsd = Number((item.cantidadVendida * costoUnitPromedio).toFixed(2));
+    item.totalCostoUsd = Number((item.pesoVendidoKg * costoPorKg).toFixed(2));
 
     const difKg =
-      item.cantidadComprada > item.cantidadVendida
-        ? Number((item.cantidadComprada - item.cantidadVendida).toFixed(2))
+      item.pesoCompradoKg > item.pesoVendidoKg
+        ? Number((item.pesoCompradoKg - item.pesoVendidoKg).toFixed(2))
         : 0;
     item.mermaKg = difKg;
-    item.mermaUsd = Number((difKg * costoUnitPromedio).toFixed(2));
+    item.mermaUsd = Number((difKg * costoPorKg).toFixed(2));
     item.gananciaUsd = Number((item.totalVentaNetaUsd - item.totalCostoUsd).toFixed(2));
 
     totalInvertidoGlobal += item.totalInvertidoUsd;
@@ -355,8 +470,8 @@ function renderDeposito() {
     tr.innerHTML = `
       <td><strong>${f.producto}</strong><br><small>IDs: ${f.idsLote.join(", ") || "—"}</small></td>
       <td>
-        <strong>${fmtMoney(f.unidadesDisponibles)}</strong> disponibles<br>
-        <small>Comp: ${fmtMoney(f.cantidadComprada)} · Vend: ${fmtMoney(f.cantidadVendida)}</small>
+        <strong>${fmtMoney(f.pesoDisponibleKg)} kg</strong> disponibles<br>
+        <small>Unid. comp: ${fmtMoney(f.unidadesCompradas)} · Comp: ${fmtMoney(f.pesoCompradoKg)} kg · Vend: ${fmtMoney(f.pesoVendidoKg)} kg</small>
       </td>
       <td>${fmtUSD(f.totalInvertidoUsd)}</td>
       <td>${fmtUSD(f.totalCostoUsd)}</td>
@@ -368,6 +483,7 @@ function renderDeposito() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  initMercanciaEvents();
   initProveedoresEvents();
   initClientesEvents();
 });
