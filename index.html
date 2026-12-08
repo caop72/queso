@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- PANTALLA DE ACCESO (PIN DE 4 DÍGITOS) -->
+  <!-- ACCESO POR PIN DE 4 DÍGITOS -->
   <section id="login-screen" class="login-wrapper">
     <div class="login-card">
       <div class="brand-badge">MEDIADOR ÚNICO · GUÁRICO</div>
@@ -45,12 +45,12 @@
         <button type="button" id="btn-toggle-nav" class="btn-icon" aria-label="Menú">☰</button>
         <div>
           <span class="topbar-tag">MEDIADOR ÚNICO · GUÁRICO</span>
-          <h2 id="active-section-title">Compra y Despacho</h2>
+          <h2 id="active-section-title">Compra</h2>
         </div>
       </div>
       <div class="topbar-right">
         <span id="gps-indicator" class="pill pill-neutral">GPS: Detectando...</span>
-        <span id="sync-indicator" class="pill pill-neutral">Listo</span>
+        <span id="time-indicator" class="pill pill-neutral">Hora: --:--:--</span>
         <button type="button" id="btn-lock-app" class="btn-ghost">Bloquear</button>
       </div>
     </header>
@@ -58,298 +58,380 @@
     <div class="workspace">
       <aside id="sidebar" class="sidebar">
         <nav class="nav-list" aria-label="Navegación principal">
-          <button type="button" class="nav-btn active" data-tab="operaciones">Compra y Despacho</button>
-          <button type="button" class="nav-btn" data-tab="productos">Productos</button>
+          <button type="button" class="nav-btn" data-tab="proveedores">Proveedores</button>
+          <button type="button" class="nav-btn active" data-tab="compra">Compra</button>
+          <button type="button" class="nav-btn" data-tab="deposito">Depósito</button>
+          <button type="button" class="nav-btn" data-tab="clientes">Cliente</button>
+          <button type="button" class="nav-btn" data-tab="venta">Venta</button>
           <button type="button" class="nav-btn" data-tab="balance">Balance y Gastos</button>
-          <button type="button" class="nav-btn" data-tab="personas">Personas y PIN</button>
           <button type="button" class="nav-btn" data-tab="mapa">Mapa y Rutas</button>
           <button type="button" class="nav-btn" data-tab="chat">Chat Privado</button>
           <button type="button" class="nav-btn" data-tab="reclamos">Quejas y Reclamos</button>
           <button type="button" class="nav-btn" data-tab="vehiculos">Vehículos y Pólizas</button>
         </nav>
-        <div class="sidebar-footer">
-          <button type="button" id="btn-sync-now" class="btn-secondary full-width">Sincronizar Datos</button>
-        </div>
       </aside>
 
       <main class="main-content">
-        <!-- 1. COMPRA Y DESPACHO -->
-        <section id="tab-operaciones" class="tab-panel active">
+        <!-- 1. PROVEEDORES -->
+        <section id="tab-proveedores" class="tab-panel">
+          <div class="card">
+            <h3>Registrar Proveedor</h3>
+            <p class="helper-text">Nombre de la tienda, teléfono y productos ofertados (selector múltiple con botón <strong>+</strong> para agregar nuevos tipos).</p>
+            <form id="form-proveedor" class="grid-form">
+              <div class="form-group">
+                <label for="prov-tienda">Nombre de la Tienda</label>
+                <input id="prov-tienda" type="text" required placeholder="Ej: Quesera y Tienda El Llano" />
+              </div>
+
+              <div class="form-group">
+                <label for="prov-telefono">Teléfono</label>
+                <input id="prov-telefono" type="tel" required placeholder="0414-0000000" />
+              </div>
+
+              <div class="form-group full-span">
+                <div class="card-header-row" style="margin-bottom:6px;">
+                  <label style="margin:0;">Productos (Selector Múltiple)</label>
+                  <button type="button" id="btn-add-tipo-producto" class="btn-plus" title="Agregar nuevo tipo de producto">+</button>
+                </div>
+                <div id="prov-productos-checklist" class="multi-check-grid"></div>
+              </div>
+
+              <div class="form-group full-span">
+                <button type="submit" class="btn-primary">Guardar Proveedor</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>Proveedores Registrados</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Nombre de la Tienda</th>
+                    <th>Teléfono</th>
+                    <th>Productos Ofertados</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="proveedores-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. COMPRA -->
+        <section id="tab-compra" class="tab-panel active">
           <div class="card">
             <div class="card-header-row">
               <div>
-                <h3>Registro de Compra o Despacho (Venta)</h3>
-                <p class="helper-text">Fecha, GPS y foto se capturan automáticamente al guardar. La tasa del día queda fijada en el histórico de esa fecha.</p>
+                <h3>Registrar Compra</h3>
+                <p class="helper-text">Seleccione proveedor y sus productos, tipo de unidad (con <strong>+</strong>), cantidad, precio de compra ($), ubicación en mapa y time automático.</p>
               </div>
-              <div id="auto-capture-badges" class="auto-capture-badges">
-                <span id="auto-fecha-badge" class="pill pill-neutral">Fecha: Hoy</span>
-                <span id="auto-gps-badge" class="pill pill-neutral">GPS: Automático</span>
-                <span id="auto-foto-badge" class="pill pill-neutral">Foto: Sin capturar</span>
+              <div class="auto-capture-badges">
+                <span id="compra-time-badge" class="pill pill-neutral">Time: Automático</span>
+                <span id="compra-gps-badge" class="pill pill-neutral">Ubicación: GPS</span>
               </div>
             </div>
 
-            <div class="grid-form">
+            <form id="form-compra" class="grid-form">
               <div class="form-group">
-                <label for="op-tipo">1. Tipo de Operación</label>
-                <select id="op-tipo">
-                  <option value="compra">Compra (a Productor)</option>
-                  <option value="venta">Venta / Despacho (a Comprador)</option>
-                </select>
+                <label for="cmp-proveedor">Proveedor</label>
+                <select id="cmp-proveedor" required></select>
               </div>
 
               <div class="form-group">
-                <label id="op-contraparte-label" for="op-contraparte">2. Seleccionar Productor</label>
-                <select id="op-contraparte"></select>
+                <label for="cmp-producto">Producto del Proveedor</label>
+                <select id="cmp-producto" required></select>
               </div>
 
               <div class="form-group">
-                <label for="op-producto">3. Tipo de Producto</label>
+                <label for="cmp-unidad">Tipo de Unidad</label>
                 <div class="input-with-plus">
-                  <select id="op-producto"></select>
-                  <button type="button" id="btn-op-add-producto" class="btn-plus" title="Agregar nuevo producto">+</button>
+                  <select id="cmp-unidad"></select>
+                  <button type="button" id="btn-cmp-add-unidad" class="btn-plus" title="Agregar tipo de unidad">+</button>
                 </div>
               </div>
 
               <div class="form-group">
-                <label for="op-tasa-dia">4. Tasa del Día (Bs. por $)</label>
-                <input id="op-tasa-dia" type="number" step="0.01" min="0.01" placeholder="Ej: 48.50" />
-                <small class="helper-text">Válida solo para la fecha de esta operación en el histórico.</small>
+                <label for="cmp-cantidad">Cantidad (kg / unidades)</label>
+                <input id="cmp-cantidad" type="number" step="0.01" min="0.01" required placeholder="Ej: 45.00" />
               </div>
 
               <div class="form-group">
-                <label for="op-fecha">Fecha de Operación</label>
-                <input id="op-fecha" type="date" />
-              </div>
-
-              <div class="form-group" id="op-orden-group" style="display:none;">
-                <label for="op-orden">N° de Orden de Despacho</label>
-                <input id="op-orden" type="text" placeholder="Ej: OD-0045" />
+                <label for="cmp-precio">Precio de Compra ($)</label>
+                <input id="cmp-precio" type="number" step="0.01" min="0.01" required placeholder="Ej: 3.80" />
               </div>
 
               <div class="form-group">
-                <label for="op-precio-unitario">Precio Referencia / Unidad ($)</label>
-                <input id="op-precio-unitario" type="number" step="0.01" min="0" value="0" />
+                <label for="cmp-ubicacion">Ubicación Mapa</label>
+                <input id="cmp-ubicacion" type="text" readonly />
               </div>
 
               <div class="form-group">
-                <label for="op-unidades-fijas">Unidades / Paquetes (si aplica)</label>
-                <input id="op-unidades-fijas" type="number" step="1" min="0" value="0" />
+                <label for="cmp-time">Time (Fecha y Hora)</label>
+                <input id="cmp-time" type="text" readonly />
               </div>
 
-              <div class="form-group">
-                <label for="op-peso-recepcion">Peso Final / Recepción Real (kg)</label>
-                <input id="op-peso-recepcion" type="number" step="0.01" min="0" placeholder="Opcional: si difiere genera merma" />
-                <small class="helper-text">Si es menor al peso de paños/piezas, la diferencia se registra como merma.</small>
+              <div class="form-group align-end">
+                <button type="submit" class="btn-primary full-width">Guardar Compra</button>
               </div>
+            </form>
 
-              <div class="form-group">
-                <label for="op-foto-input">Evidencia Fotográfica (Automática al tomar/subir)</label>
-                <input id="op-foto-input" type="file" accept="image/*" capture="environment" />
-              </div>
-            </div>
-
-            <!-- PESAJE DE PAÑOS / PIEZAS (SIN "CONTROL AEROPORTUARIO") -->
-            <div id="op-piezas-panel" class="airport-panel">
-              <div class="airport-header">
-                <div>
-                  <h4>Pesaje de Paños / Piezas (Queso Duro — Pieza por Pieza)</h4>
-                  <p class="helper-text">Registre cada paño o pieza con su peso y su precio específico de compra o venta (el valor de una pieza puede subir o bajar en pocos días).</p>
-                </div>
-                <div class="airport-kpis">
-                  <div class="mini-kpi"><span>Piezas</span><strong id="op-aero-count">0</strong></div>
-                  <div class="mini-kpi"><span>Total kg</span><strong id="op-aero-kg">0.00</strong></div>
-                  <div class="mini-kpi"><span>Merma auto</span><strong id="op-merma-auto-kg">0.00 kg</strong></div>
-                </div>
-              </div>
-
-              <div class="airport-input-row">
-                <input id="op-peso-input" type="number" step="0.01" min="0.01" placeholder="Peso pieza/paño (kg)" />
-                <input id="op-pieza-precio-compra" type="number" step="0.01" min="0" placeholder="Precio compra pieza ($)" />
-                <input id="op-pieza-precio-venta" type="number" step="0.01" min="0" placeholder="Precio venta pieza ($)" />
-                <button type="button" id="btn-op-add-peso" class="btn-secondary">+ Agregar Pieza</button>
-                <button type="button" id="btn-op-clear-pesos" class="btn-ghost">Limpiar Piezas</button>
-              </div>
-
-              <div id="op-pesos-list" class="tags-list"></div>
-            </div>
-
-            <!-- BLOQUE BIMONETARIO LADO A LADO + TASA JUSTO DEBAJO -->
             <div class="form-actions-bar">
               <div class="bimoneda-summary-box">
                 <div class="bimoneda-row">
                   <div class="moneda-card">
-                    <span>Total en Bolívares (Bs.)</span>
-                    <strong id="op-total-bs">0,00 Bs.</strong>
+                    <span>Total Compra ($)</span>
+                    <strong id="cmp-total-usd">$0,00</strong>
                   </div>
                   <div class="moneda-card">
-                    <span>Equivalente en Dólares ($)</span>
-                    <strong id="op-total-display">$0,00</strong>
+                    <span>ID Lote / Producto Generado</span>
+                    <strong id="cmp-lote-preview">LOTE-AUTO</strong>
                   </div>
                 </div>
-                <div class="tasa-debajo-linea">
-                  Tasa aplicada del día: <strong id="op-tasa-mostrada">1,00 Bs. / $</strong>
-                </div>
               </div>
-
-              <button type="button" id="btn-guardar-operacion" class="btn-primary btn-lg">Guardar Operación</button>
             </div>
           </div>
 
-          <!-- HISTORIAL CON FILTRO POR COMPRADOR / PRODUCTOR -->
           <div class="card">
-            <div class="card-header-row">
-              <h3>Historial de Compras y Despachos</h3>
-              <div class="filter-bar">
-                <select id="op-filtro-tipo">
-                  <option value="todos">Todos los tipos</option>
-                  <option value="compra">Solo Compras</option>
-                  <option value="venta">Solo Ventas / Despachos</option>
-                </select>
-                <select id="op-filtro-contraparte">
-                  <option value="todos">Todos (Productor / Comprador)</option>
-                </select>
-                <input id="op-desde" type="date" aria-label="Desde" />
-                <input id="op-hasta" type="date" aria-label="Hasta" />
-                <button type="button" id="btn-filtrar-op" class="btn-secondary">Filtrar</button>
-                <button type="button" id="btn-limpiar-filtro-op" class="btn-ghost">Limpiar</button>
-              </div>
-            </div>
-
+            <h3>Historial de Compras</h3>
             <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Fecha / GPS / Evidencia</th>
-                    <th>Tipo / Ref.</th>
-                    <th>Productor / Comprador</th>
-                    <th>Producto / Unidad</th>
-                    <th>Detalle Piezas / Merma</th>
-                    <th>Monto Bs. y $ (Tasa)</th>
-                    <th>Acciones</th>
+                    <th>Time / Ubicación</th>
+                    <th>Proveedor</th>
+                    <th>Producto / ID</th>
+                    <th>Unidad / Cantidad</th>
+                    <th>Precio ($) / Total ($)</th>
+                    <th>Acción</th>
                   </tr>
                 </thead>
-                <tbody id="operaciones-tbody"></tbody>
+                <tbody id="compras-tbody"></tbody>
               </table>
             </div>
           </div>
         </section>
 
-        <!-- 2. PRODUCTOS -->
-        <section id="tab-productos" class="tab-panel">
+        <!-- 3. DEPÓSITO -->
+        <section id="tab-deposito" class="tab-panel">
+          <div class="kpi-grid">
+            <div class="kpi-card"><span>Total Invertido ($)</span><strong id="dep-total-invertido">$0,00</strong></div>
+            <div class="kpi-card"><span>Total Costo ($)</span><strong id="dep-total-costo">$0,00</strong></div>
+            <div class="kpi-card"><span>Merma ($)</span><strong id="dep-merma-usd">$0,00</strong><small id="dep-merma-kg" class="helper-text">0,00 kg (Comprado vs Vendido)</small></div>
+            <div class="kpi-card highlight"><span>Ganancia ($)</span><strong id="dep-ganancia-usd">$0,00</strong></div>
+          </div>
+
+          <div class="card">
+            <h3>Existencias y Control Comercial en Depósito</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID / Producto</th>
+                    <th>Cantidad por Unidades / kg</th>
+                    <th>Total Invertido ($)</th>
+                    <th>Total Costo ($)</th>
+                    <th>Merma (kg y $)</th>
+                    <th>Ganancia ($)</th>
+                  </tr>
+                </thead>
+                <tbody id="deposito-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. CLIENTE -->
+        <section id="tab-clientes" class="tab-panel">
+          <div class="card">
+            <h3>Registrar Cliente</h3>
+            <p class="helper-text">Nombre y apellidos, cédula, teléfono, ubicación en mapa y productos (por piezas o en totales) según lo ofertado por proveedores y/o en depósito.</p>
+            <form id="form-cliente" class="grid-form">
+              <div class="form-group">
+                <label for="cli-nombre-completo">Nombre y Apellidos</label>
+                <input id="cli-nombre-completo" type="text" required placeholder="Ej: Carlos Mendoza" />
+              </div>
+
+              <div class="form-group">
+                <label for="cli-cedula">Cédula</label>
+                <input id="cli-cedula" type="text" required placeholder="Ej: V-18452910" />
+              </div>
+
+              <div class="form-group">
+                <label for="cli-telefono">Teléfono</label>
+                <input id="cli-telefono" type="tel" required placeholder="0424-0000000" />
+              </div>
+
+              <div class="form-group">
+                <label for="cli-ubicacion">Ubicación Mapa</label>
+                <input id="cli-ubicacion" type="text" readonly />
+              </div>
+
+              <div class="form-group">
+                <label for="cli-modalidad-pedido">Modalidad de Compra del Cliente</label>
+                <select id="cli-modalidad-pedido">
+                  <option value="por_piezas">Por piezas</option>
+                  <option value="en_totales">En totales</option>
+                </select>
+              </div>
+
+              <div class="form-group full-span">
+                <label style="margin-bottom:6px;">Productos Disponibles (Proveedores y/o Depósito — Selector Múltiple)</label>
+                <div id="cli-productos-checklist" class="multi-check-grid"></div>
+              </div>
+
+              <div class="form-group full-span">
+                <button type="submit" class="btn-primary">Guardar Cliente</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>Clientes Registrados</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Nombre y Apellidos</th>
+                    <th>Cédula / Teléfono</th>
+                    <th>Ubicación Mapa</th>
+                    <th>Modalidad / Productos</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="clientes-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. VENTA -->
+        <section id="tab-venta" class="tab-panel">
           <div class="card">
             <div class="card-header-row">
               <div>
-                <h3>Catálogo de Productos y Precios por Unidad</h3>
-                <p class="helper-text">Defina cada rubro, su unidad de medida (con botón <strong>+</strong> para agregar nuevas unidades) y sus precios de compra y venta en Bs. y $.</p>
+                <h3>Registrar Venta</h3>
+                <p class="helper-text">Cliente, time automático, producto, selector del ID del producto, unidad (con <strong>+</strong>), cantidad en kilos, precio de venta ($), total venta ($), foto, abono por fecha, resta ($) y devolución/nota.</p>
               </div>
-              <div class="form-group" style="min-width:220px;">
-                <label for="prod-tasa-referencia">Tasa del Día para Cálculo (Bs./$)</label>
-                <input id="prod-tasa-referencia" type="number" step="0.01" min="0.01" value="48.50" />
-              </div>
+              <span id="venta-time-badge" class="pill pill-neutral">Time: Automático</span>
             </div>
 
-            <form id="form-producto-catalog" class="grid-form">
+            <form id="form-venta" class="grid-form">
               <div class="form-group">
-                <label for="prod-cat-nombre">Nombre del Producto / Rubro</label>
-                <input id="prod-cat-nombre" type="text" required placeholder="Ej: Queso Duro Llanero" />
+                <label for="vta-cliente">Cliente</label>
+                <select id="vta-cliente" required></select>
               </div>
 
               <div class="form-group">
-                <label for="prod-cat-modalidad">Modalidad de Pesaje / Conteo</label>
-                <select id="prod-cat-modalidad">
-                  <option value="peso_variable">Por Pieza / Paño (Peso variable kg)</option>
-                  <option value="unidad_estandar">Por Unidad / Empaque estándar</option>
-                </select>
+                <label for="vta-time">Time</label>
+                <input id="vta-time" type="text" readonly />
               </div>
 
               <div class="form-group">
-                <label for="prod-cat-unidad">Unidad de Medida</label>
+                <label for="vta-producto">Producto</label>
+                <select id="vta-producto" required></select>
+              </div>
+
+              <div class="form-group">
+                <label for="vta-id-producto">Selector del ID del Producto</label>
+                <select id="vta-id-producto"></select>
+              </div>
+
+              <div class="form-group">
+                <label for="vta-unidad">Unidad</label>
                 <div class="input-with-plus">
-                  <select id="prod-cat-unidad"></select>
-                  <button type="button" id="btn-add-unidad-medida" class="btn-plus" title="Agregar unidad de medida">+</button>
+                  <select id="vta-unidad"></select>
+                  <button type="button" id="btn-vta-add-unidad" class="btn-plus" title="Agregar unidad">+</button>
                 </div>
               </div>
 
               <div class="form-group">
-                <label for="prod-cat-compra-usd">Precio de Compra ($)</label>
-                <input id="prod-cat-compra-usd" type="number" step="0.01" min="0" value="0" />
+                <label for="vta-kilos">Cantidad en Kilos (kg)</label>
+                <input id="vta-kilos" type="number" step="0.01" min="0.01" required placeholder="Ej: 25.50" />
               </div>
 
               <div class="form-group">
-                <label for="prod-cat-compra-bs">Precio de Compra (Bs.)</label>
-                <input id="prod-cat-compra-bs" type="number" step="0.01" min="0" value="0" />
+                <label for="vta-precio">Precio de Venta ($)</label>
+                <input id="vta-precio" type="number" step="0.01" min="0.01" required placeholder="Ej: 4.80" />
               </div>
 
               <div class="form-group">
-                <label for="prod-cat-venta-usd">Precio de Venta ($)</label>
-                <input id="prod-cat-venta-usd" type="number" step="0.01" min="0" value="0" />
+                <label for="vta-foto">Foto</label>
+                <input id="vta-foto" type="file" accept="image/*" capture="environment" />
               </div>
 
               <div class="form-group">
-                <label for="prod-cat-venta-bs">Precio de Venta (Bs.)</label>
-                <input id="prod-cat-venta-bs" type="number" step="0.01" min="0" value="0" />
+                <label for="vta-abono-monto">Abono ($)</label>
+                <input id="vta-abono-monto" type="number" step="0.01" min="0" value="0" />
               </div>
 
-              <div class="form-group align-end">
-                <button type="submit" class="btn-primary full-width">Guardar Producto</button>
+              <div class="form-group">
+                <label for="vta-abono-fecha">Fecha del Abono</label>
+                <input id="vta-abono-fecha" type="date" />
+              </div>
+
+              <div class="form-group">
+                <label for="vta-devolucion-kg">Devolución (kg)</label>
+                <input id="vta-devolucion-kg" type="number" step="0.01" min="0" value="0" />
+              </div>
+
+              <div class="form-group">
+                <label for="vta-devolucion-nota">Devolución / Nota</label>
+                <input id="vta-devolucion-nota" type="text" placeholder="Motivo de devolución o nota de la venta" />
+              </div>
+
+              <div class="form-group full-span">
+                <button type="submit" class="btn-primary btn-lg">Guardar Venta</button>
               </div>
             </form>
 
-            <div class="bimoneda-summary-box" style="margin-top:16px;">
-              <div class="bimoneda-row">
-                <div class="moneda-card">
-                  <span>Precio Venta en Bs.</span>
-                  <strong id="prod-preview-venta-bs">0,00 Bs.</strong>
+            <div class="form-actions-bar">
+              <div class="bimoneda-summary-box">
+                <div class="bimoneda-row">
+                  <div class="moneda-card">
+                    <span>Total Venta ($)</span>
+                    <strong id="vta-total-display">$0,00</strong>
+                  </div>
+                  <div class="moneda-card">
+                    <span>Resta ($)</span>
+                    <strong id="vta-resta-display">$0,00</strong>
+                  </div>
                 </div>
-                <div class="moneda-card">
-                  <span>Precio Venta en $</span>
-                  <strong id="prod-preview-venta-usd">$0,00</strong>
-                </div>
-              </div>
-              <div class="tasa-debajo-linea">
-                Tasa activa: <strong id="prod-tasa-mostrada">48,50 Bs. / $</strong>
               </div>
             </div>
           </div>
 
           <div class="card">
-            <h3>Productos Registrados</h3>
+            <h3>Historial de Ventas, Abonos y Devoluciones</h3>
             <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Producto</th>
-                    <th>Modalidad</th>
-                    <th>Unidad de Medida</th>
-                    <th>Compra (Bs. y $)</th>
-                    <th>Venta (Bs. y $)</th>
-                    <th>Tasa Referencia</th>
+                    <th>Time / Foto</th>
+                    <th>Cliente</th>
+                    <th>Producto / ID Prod.</th>
+                    <th>Unidad / Kilos / Precio</th>
+                    <th>Total Venta ($) / Abonos</th>
+                    <th>Resta ($)</th>
+                    <th>Devolución / Nota</th>
+                    <th>Acciones</th>
                   </tr>
                 </thead>
-                <tbody id="productos-catalog-tbody"></tbody>
+                <tbody id="ventas-tbody"></tbody>
               </table>
             </div>
           </div>
         </section>
 
-        <!-- 3. BALANCE Y GASTOS -->
+        <!-- 6. BALANCE Y GASTOS -->
         <section id="tab-balance" class="tab-panel">
           <div class="kpi-grid">
-            <div class="kpi-card"><span>Ventas Totales</span><strong id="kpi-ventas">0,00</strong></div>
-            <div class="kpi-card"><span>Compras Totales</span><strong id="kpi-compras">0,00</strong></div>
-            <div class="kpi-card"><span>Gastos + Reclamos</span><strong id="kpi-gastos">0,00</strong></div>
-            <div class="kpi-card highlight"><span>Balance Neto</span><strong id="kpi-balance">0,00</strong></div>
-          </div>
-
-          <div class="grid-2-cols">
-            <div class="card">
-              <h3>Top 5 Productores del Mes</h3>
-              <ol id="top5-productores" class="ranking-list"></ol>
-            </div>
-            <div class="card">
-              <h3>Top 5 Compradores del Mes</h3>
-              <ol id="top5-compradores" class="ranking-list"></ol>
-            </div>
+            <div class="kpi-card"><span>Ventas Totales ($)</span><strong id="kpi-ventas">0,00</strong></div>
+            <div class="kpi-card"><span>Compras Totales ($)</span><strong id="kpi-compras">0,00</strong></div>
+            <div class="kpi-card"><span>Gastos + Reclamos ($)</span><strong id="kpi-gastos">0,00</strong></div>
+            <div class="kpi-card highlight"><span>Balance Neto ($)</span><strong id="kpi-balance">0,00</strong></div>
           </div>
 
           <div class="card">
@@ -374,15 +456,7 @@
           </div>
 
           <div class="card">
-            <div class="card-header-row">
-              <h3>Detalle de Gastos</h3>
-              <div class="filter-bar">
-                <input id="gastos-desde" type="date" />
-                <input id="gastos-hasta" type="date" />
-                <button type="button" id="btn-filtrar-gastos" class="btn-secondary">Filtrar</button>
-                <button type="button" id="btn-limpiar-filtro-gastos" class="btn-ghost">Limpiar</button>
-              </div>
-            </div>
+            <h3>Detalle de Gastos</h3>
             <div class="table-responsive">
               <table class="data-table">
                 <thead>
@@ -399,72 +473,13 @@
           </div>
         </section>
 
-        <!-- 4. PERSONAS Y PIN -->
-        <section id="tab-personas" class="tab-panel">
-          <div class="card">
-            <h3>Registrar Productor o Comprador</h3>
-            <p class="helper-text">El rol de Mediador es exclusivo del dueño. Zona/Sector y Frecuencia se calculan automáticamente desde el historial real.</p>
-            <form id="form-persona" class="grid-form">
-              <div class="form-group">
-                <label for="persona-nombre">Nombre o Razón Social</label>
-                <input id="persona-nombre" type="text" required placeholder="Ej: Finca La Esperanza" />
-              </div>
-              <div class="form-group">
-                <label for="persona-rol">Tipo de Contraparte</label>
-                <select id="persona-rol">
-                  <option value="productor">Productor (Proveedor)</option>
-                  <option value="comprador">Comprador (Cliente)</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="persona-telefono">Teléfono</label>
-                <input id="persona-telefono" type="tel" placeholder="0414-0000000" />
-              </div>
-              <div class="form-group">
-                <label for="persona-pin">PIN de 4 Dígitos</label>
-                <input id="persona-pin" type="text" inputmode="numeric" maxlength="4" pattern="\d{4}" required placeholder="1234" />
-              </div>
-              <div class="form-group align-end">
-                <button type="submit" class="btn-primary full-width">Guardar en Padrón</button>
-              </div>
-            </form>
-          </div>
-
-          <div class="card">
-            <div class="card-header-row">
-              <h3>Padrón y Semáforo de Frecuencia</h3>
-              <div class="legend-inline">
-                <span class="semaforo semaforo-verde">Al día</span>
-                <span class="semaforo semaforo-amarillo">Por vencer</span>
-                <span class="semaforo semaforo-rojo">Retrasado</span>
-              </div>
-            </div>
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Estado</th>
-                    <th>Nombre</th>
-                    <th>Tipo</th>
-                    <th>Zona Auto (GPS)</th>
-                    <th>Frecuencia Auto</th>
-                    <th>PIN</th>
-                    <th>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody id="personas-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- 5. MAPA Y RUTAS -->
+        <!-- 7. MAPA Y RUTAS -->
         <section id="tab-mapa" class="tab-panel">
           <div class="card">
             <div class="card-header-row">
               <div>
                 <h3>Mapa Operativo en Guárico y Sugerencia de Ruta</h3>
-                <p id="ruta-sugerida-texto" class="helper-text">Calculando ruta sugerida según GPS y frecuencia...</p>
+                <p id="ruta-sugerida-texto" class="helper-text">Calculando ruta sugerida según GPS...</p>
               </div>
               <button type="button" id="btn-centrar-gps" class="btn-secondary">Centrar en mi GPS</button>
             </div>
@@ -472,12 +487,12 @@
           </div>
         </section>
 
-        <!-- 6. CHAT PRIVADO -->
+        <!-- 8. CHAT PRIVADO -->
         <section id="tab-chat" class="tab-panel">
           <div class="card">
             <div class="chat-header-bar">
               <div>
-                <h3>Chat Privado con Productores y Compradores</h3>
+                <h3>Chat Privado con Proveedores y Clientes</h3>
                 <p class="helper-text">Selección directa por contraparte registrada.</p>
               </div>
               <div class="form-group" style="min-width:260px;">
@@ -495,7 +510,7 @@
           </div>
         </section>
 
-        <!-- 7. QUEJAS Y RECLAMOS -->
+        <!-- 9. QUEJAS Y RECLAMOS -->
         <section id="tab-reclamos" class="tab-panel">
           <div class="card">
             <h3>Registrar Queja o Reclamo</h3>
@@ -503,24 +518,24 @@
               <div class="form-group">
                 <label for="reclamo-tipo">Tipo de Operación</label>
                 <select id="reclamo-tipo">
-                  <option value="compra">Compra (Productor)</option>
-                  <option value="venta">Venta / Orden de Despacho (Comprador)</option>
+                  <option value="compra">Compra (Proveedor)</option>
+                  <option value="venta">Venta (Cliente)</option>
                 </select>
               </div>
               <div class="form-group">
-                <label for="reclamo-ref">Operación / Orden Asociada</label>
+                <label for="reclamo-ref">Operación Asociada</label>
                 <select id="reclamo-ref"></select>
               </div>
               <div class="form-group">
                 <label for="reclamo-motivo">Motivo</label>
-                <input id="reclamo-motivo" type="text" required placeholder="Ej: Merma de peso, estado del lote, retraso" />
+                <input id="reclamo-motivo" type="text" required placeholder="Ej: Peso, calidad, devolución" />
               </div>
               <div class="form-group">
-                <label for="reclamo-monto">Ajuste / Monto del Reclamo ($)</label>
+                <label for="reclamo-monto">Monto del Reclamo ($)</label>
                 <input id="reclamo-monto" type="number" step="0.01" min="0" value="0" />
               </div>
               <div class="form-group">
-                <label for="reclamo-kg">Kilos Afectados (opcional)</label>
+                <label for="reclamo-kg">Kilos Afectados</label>
                 <input id="reclamo-kg" type="number" step="0.01" min="0" value="0" />
               </div>
               <div class="form-group align-end">
@@ -530,17 +545,7 @@
           </div>
 
           <div class="card">
-            <h3>Historial y Estadísticas de Reclamos</h3>
-            <div class="charts-grid">
-              <div class="chart-card">
-                <h4>Reclamos por Tipo (Compras vs Ventas)</h4>
-                <canvas id="chart-reclamos-tipo"></canvas>
-              </div>
-              <div class="chart-card">
-                <h4>Monto de Reclamos por Mes</h4>
-                <canvas id="chart-reclamos-mes"></canvas>
-              </div>
-            </div>
+            <h3>Historial de Reclamos</h3>
             <div class="table-responsive">
               <table class="data-table">
                 <thead>
@@ -549,7 +554,7 @@
                     <th>Tipo</th>
                     <th>Referencia</th>
                     <th>Motivo</th>
-                    <th>Kg / Piezas</th>
+                    <th>Kg</th>
                     <th>Monto</th>
                     <th>Acción</th>
                   </tr>
@@ -560,7 +565,7 @@
           </div>
         </section>
 
-        <!-- 8. VEHÍCULOS Y PÓLIZAS -->
+        <!-- 10. VEHÍCULOS Y PÓLIZAS -->
         <section id="tab-vehiculos" class="tab-panel">
           <div class="card">
             <h3>Registrar Vehículo y Póliza</h3>
@@ -629,43 +634,34 @@
     </div>
   </div>
 
-  <!-- MODAL RECLAMO RÁPIDO DESDE OPERACIONES -->
-  <div id="modal-reclamo-rapido" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-rr-title">
+  <!-- MODAL PARA AGREGAR ABONO POR FECHA A UNA VENTA -->
+  <div id="modal-abono-venta" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-abono-title">
     <div class="modal-card">
       <div class="card-header-row">
-        <h3 id="modal-rr-title">Registrar Reclamo de Operación</h3>
-        <button type="button" id="btn-close-modal-rr" class="btn-ghost">Cerrar</button>
+        <h3 id="modal-abono-title">Registrar Abono por Fecha</h3>
+        <button type="button" id="btn-close-modal-abono" class="btn-ghost">Cerrar</button>
       </div>
-      <p id="modal-rr-contexto" class="helper-text"></p>
-      <form id="form-reclamo-rapido" class="grid-form">
-        <input type="hidden" id="rr-tipo" />
-        <input type="hidden" id="rr-ref-id" />
-        <div class="form-group full-span">
-          <label for="rr-motivo">Motivo del Reclamo</label>
-          <input id="rr-motivo" type="text" required placeholder="Ej: Diferencia de peso al pesar piezas" />
+      <p id="modal-abono-contexto" class="helper-text"></p>
+      <form id="form-abono-venta" class="grid-form">
+        <input type="hidden" id="abn-venta-id" />
+        <div class="form-group">
+          <label for="abn-monto">Monto del Abono ($)</label>
+          <input id="abn-monto" type="number" step="0.01" min="0.01" required />
         </div>
         <div class="form-group">
-          <label for="rr-monto">Monto del Reclamo ($)</label>
-          <input id="rr-monto" type="number" step="0.01" min="0" value="0" />
-        </div>
-        <div class="form-group">
-          <label for="rr-kg">Kilos Afectados</label>
-          <input id="rr-kg" type="number" step="0.01" min="0" value="0" />
-        </div>
-        <div class="form-group">
-          <label for="rr-piezas">Cantidad de Piezas/Paños Afectados</label>
-          <input id="rr-piezas" type="number" step="1" min="0" value="0" />
+          <label for="abn-fecha">Fecha del Abono</label>
+          <input id="abn-fecha" type="date" required />
         </div>
         <div class="form-group full-span">
-          <button type="submit" class="btn-primary full-width">Guardar Reclamo</button>
+          <button type="submit" class="btn-primary full-width">Guardar Abono</button>
         </div>
       </form>
     </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="app.js"></script>
+  <script src="deposito-terceros.js"></script>
   <script src="operaciones.js"></script>
   <script src="mapa-rutas.js"></script>
   <script src="analitica-ia.js"></script>
