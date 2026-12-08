@@ -2,6 +2,14 @@ let mapaGuarico = null;
 let capaMarcadores = null;
 let lineaRuta = null;
 
+function getCoordsActuales() {
+  const c = AppState?.coords || AppState?.gps || {};
+  return {
+    lat: typeof c.lat === "number" ? c.lat : 8.9114,
+    lng: typeof c.lng === "number" ? c.lng : -67.3589
+  };
+}
+
 function calcularDistanciaKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -30,7 +38,7 @@ function obtenerPuntosOperativos() {
         telefono: p.telefono || "",
         lat: p.lat,
         lng: p.lng,
-        zona: p.zona || AppState.gps.zona
+        zona: p.zona || ""
       });
     }
   });
@@ -45,7 +53,7 @@ function obtenerPuntosOperativos() {
         telefono: c.telefono || "",
         lat: c.lat,
         lng: c.lng,
-        zona: c.ubicacion || AppState.gps.zona
+        zona: c.ubicacion || ""
       });
     }
   });
@@ -54,13 +62,12 @@ function obtenerPuntosOperativos() {
 }
 
 function calcularRutaSugerida() {
-  const origenLat = AppState.gps?.lat ?? 8.9114;
-  const origenLng = AppState.gps?.lng ?? -67.3589;
+  const origen = getCoordsActuales();
   const pendientes = [...obtenerPuntosOperativos()];
   const rutaOrdenada = [];
 
-  let actualLat = origenLat;
-  let actualLng = origenLng;
+  let actualLat = origen.lat;
+  let actualLng = origen.lng;
 
   while (pendientes.length > 0) {
     let mejorIdx = 0;
@@ -100,11 +107,10 @@ function initMapa() {
   const mapEl = document.getElementById("mapa-guarico");
   if (!mapEl || typeof L === "undefined") return;
 
+  const coords = getCoordsActuales();
+
   if (!mapaGuarico) {
-    mapaGuarico = L.map("mapa-guarico").setView(
-      [AppState.gps.lat || 8.9114, AppState.gps.lng || -67.3589],
-      9
-    );
+    mapaGuarico = L.map("mapa-guarico").setView([coords.lat, coords.lng], 9);
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 18,
@@ -124,7 +130,7 @@ function renderMapa() {
   if (textoRuta) {
     if (ruta.length === 0) {
       textoRuta.textContent =
-        "Sin proveedores o clientes con coordenadas registradas aún. Se usará tu GPS actual en Guárico.";
+        "Sin proveedores o clientes con coordenadas registradas aún.";
     } else {
       const pasos = ruta
         .slice(0, 5)
@@ -142,20 +148,19 @@ function renderMapa() {
     lineaRuta = null;
   }
 
-  const latActual = AppState.gps?.lat ?? 8.9114;
-  const lngActual = AppState.gps?.lng ?? -67.3589;
+  const actual = getCoordsActuales();
 
-  L.circleMarker([latActual, lngActual], {
+  L.circleMarker([actual.lat, actual.lng], {
     radius: 9,
     color: "#141414",
     weight: 2,
     fillColor: "#ffd400",
     fillOpacity: 1
   })
-    .bindPopup(`<strong>Mediador (Tú)</strong><br>${AppState.gps.zona || "Guárico"}`)
+    .bindPopup("<strong>Punto de partida</strong>")
     .addTo(capaMarcadores);
 
-  const coordsRuta = [[latActual, lngActual]];
+  const coordsRuta = [[actual.lat, actual.lng]];
 
   ruta.forEach((p, index) => {
     const esProveedor = p.rol === "proveedor";
@@ -201,8 +206,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-centrar-gps")?.addEventListener("click", () => {
     initMapa();
-    if (mapaGuarico && AppState.gps) {
-      mapaGuarico.setView([AppState.gps.lat, AppState.gps.lng], 12);
+    const coords = getCoordsActuales();
+    if (mapaGuarico) {
+      mapaGuarico.setView([coords.lat, coords.lng], 12);
       mapaGuarico.invalidateSize();
     }
   });
