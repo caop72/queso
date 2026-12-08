@@ -184,6 +184,7 @@ function initCompraEvents() {
     const unidad = document.getElementById("cmp-unidad")?.value || "Paño";
     const cantidad = Number(document.getElementById("cmp-cantidad")?.value || 0);
     const precioCompraUsd = Number(document.getElementById("cmp-precio")?.value || 0);
+    const ubicacionStr = (document.getElementById("cmp-ubicacion")?.value || "").trim();
 
     if (!prov) {
       alert("Seleccione o registre un proveedor primero.");
@@ -196,15 +197,14 @@ function initCompraEvents() {
 
     const totalUsd = Number((cantidad * precioCompraUsd).toFixed(2));
     const timeStr = ahoraTimeStr();
-    const ubicacionStr = getUbicacionTexto();
 
     const compra = {
       id: uid("lot"),
       time: timeStr,
       fecha: hoyISO(),
       ubicacion: ubicacionStr,
-      lat: AppState.gps.lat,
-      lng: AppState.gps.lng,
+      lat: AppState.coords?.lat,
+      lng: AppState.coords?.lng,
       proveedorId: prov.id,
       proveedorNombre: prov.nombreTienda,
       producto,
@@ -214,12 +214,12 @@ function initCompraEvents() {
       totalUsd
     };
 
-    prov.zona = AppState.gps.zona;
-    prov.lat = AppState.gps.lat;
-    prov.lng = AppState.gps.lng;
+    prov.lat = AppState.coords?.lat;
+    prov.lng = AppState.coords?.lng;
 
     AppState.compras.unshift(compra);
     e.target.reset();
+    refrescarTimeEstatico();
     saveState();
     renderTodo();
     calcularVistaCompra();
@@ -235,8 +235,8 @@ function initCompraEvents() {
         precio_unitario: precioCompraUsd,
         moneda: "USD",
         tasa_cambio: 1,
-        lat: AppState.gps.lat,
-        lng: AppState.gps.lng,
+        lat: AppState.coords?.lat,
+        lng: AppState.coords?.lng,
         notas: JSON.stringify({
           id_lote_producto: compra.id,
           unidad,
@@ -257,7 +257,7 @@ function renderCompras() {
   AppState.compras.forEach((c) => {
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><strong>${c.time || c.fecha}</strong><br><small>${c.ubicacion || getUbicacionTexto()}</small></td>
+      <td><strong>${c.time || c.fecha}</strong><br><small>${c.ubicacion || "—"}</small></td>
       <td><strong>${c.proveedorNombre}</strong></td>
       <td><strong>${c.producto}</strong><br><small>ID: ${c.id}</small></td>
       <td>${fmtMoney(c.cantidad)} · <span class="semaforo semaforo-amarillo">${c.unidad}</span></td>
@@ -350,15 +350,15 @@ function initVentaEvents() {
       devolucionKg,
       devolucionNota,
       fotoBase64: OperacionMediaDraft.fotoVentaBase64 || "",
-      ubicacion: getUbicacionTexto(),
-      lat: AppState.gps.lat,
-      lng: AppState.gps.lng
+      lat: AppState.coords?.lat,
+      lng: AppState.coords?.lng
     };
 
     AppState.ventas.unshift(venta);
     OperacionMediaDraft.fotoVentaBase64 = "";
     e.target.reset();
     document.getElementById("vta-abono-fecha").value = hoyISO();
+    refrescarTimeEstatico();
     saveState();
     renderTodo();
     calcularVistaVenta();
@@ -377,8 +377,8 @@ function initVentaEvents() {
         tasa_cambio: 1,
         monto_cobrado_usd: totalAbonado,
         foto_factura: venta.fotoBase64,
-        lat: AppState.gps.lat,
-        lng: AppState.gps.lng,
+        lat: AppState.coords?.lat,
+        lng: AppState.coords?.lng,
         notas: JSON.stringify({
           idProducto,
           unidad,
