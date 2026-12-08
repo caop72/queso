@@ -74,9 +74,8 @@ function initProveedoresEvents() {
       nombreTienda: tienda,
       telefono,
       productos,
-      zona: AppState.gps.zona,
-      lat: AppState.gps.lat,
-      lng: AppState.gps.lng
+      lat: AppState.coords?.lat,
+      lng: AppState.coords?.lng
     };
 
     AppState.proveedores.unshift(prov);
@@ -91,9 +90,8 @@ function initProveedoresEvents() {
         rol: "productor",
         telefono,
         pin: CONFIG.MEDIDOR_PIN,
-        zona: AppState.gps.zona,
-        lat: AppState.gps.lat,
-        lng: AppState.gps.lng,
+        lat: AppState.coords?.lat,
+        lng: AppState.coords?.lng,
         notas: JSON.stringify({ tipo: "proveedor", productos })
       }
     });
@@ -159,6 +157,7 @@ function initClientesEvents() {
     const nombreApellidos = document.getElementById("cli-nombre-completo").value.trim();
     const cedula = document.getElementById("cli-cedula").value.trim();
     const telefono = document.getElementById("cli-telefono").value.trim();
+    const ubicacion = (document.getElementById("cli-ubicacion")?.value || "").trim();
     const modalidad = document.getElementById("cli-modalidad-pedido").value;
     const seleccionados = Array.from(
       document.querySelectorAll('input[name="cli-prod-item"]:checked')
@@ -171,9 +170,9 @@ function initClientesEvents() {
       nombreApellidos,
       cedula,
       telefono,
-      ubicacion: getUbicacionTexto(),
-      lat: AppState.gps.lat,
-      lng: AppState.gps.lng,
+      ubicacion,
+      lat: AppState.coords?.lat,
+      lng: AppState.coords?.lng,
       modalidadPedido: modalidad,
       productos: seleccionados.length > 0 ? seleccionados : obtenerProductosDisponiblesParaCliente()
     };
@@ -190,12 +189,13 @@ function initClientesEvents() {
         rol: "comprador",
         telefono,
         pin: CONFIG.MEDIDOR_PIN,
-        zona: AppState.gps.zona,
-        lat: AppState.gps.lat,
-        lng: AppState.gps.lng,
+        zona: ubicacion,
+        lat: AppState.coords?.lat,
+        lng: AppState.coords?.lng,
         notas: JSON.stringify({
           tipo: "cliente",
           cedula,
+          ubicacion,
           modalidadPedido: modalidad,
           productos: cli.productos
         })
@@ -216,7 +216,7 @@ function renderClientes() {
     tr.innerHTML = `
       <td><strong>${c.nombreApellidos}</strong></td>
       <td>${c.cedula}<br><small>${c.telefono}</small></td>
-      <td><small>${c.ubicacion || getUbicacionTexto()}</small></td>
+      <td><small>${c.ubicacion || "—"}</small></td>
       <td>
         <span class="semaforo semaforo-verde">${modLabel}</span><br>
         <small>${(c.productos || []).join(", ")}</small>
@@ -301,15 +301,12 @@ function calcularMetricasDeposito() {
     );
     item.totalCostoUsd = Number((item.cantidadVendida * costoUnitPromedio).toFixed(2));
 
-    // Merma: resta del peso del queso comprado vs. peso del queso vendido (cuando lo vendido es menor que lo comprado y ya hay salida)
     const difKg =
       item.cantidadComprada > item.cantidadVendida
         ? Number((item.cantidadComprada - item.cantidadVendida).toFixed(2))
         : 0;
     item.mermaKg = difKg;
     item.mermaUsd = Number((difKg * costoUnitPromedio).toFixed(2));
-
-    // Ganancia ($): venta neta - costo de lo vendido - gastos operativos
     item.gananciaUsd = Number((item.totalVentaNetaUsd - item.totalCostoUsd).toFixed(2));
 
     totalInvertidoGlobal += item.totalInvertidoUsd;
