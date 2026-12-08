@@ -142,8 +142,7 @@ body {
   z-index: 30;
 }
 
-.topbar-left,
-.topbar-right {
+.topbar-left {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -177,7 +176,6 @@ body {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: 16px;
 }
 
@@ -204,6 +202,12 @@ body {
   background: var(--brand-yellow);
   border-color: var(--ink-primary);
   color: var(--brand-ink);
+}
+
+.nav-btn-lock {
+  margin-top: 8px;
+  border-color: var(--border);
+  color: var(--ink-secondary);
 }
 
 .main-content {
@@ -238,13 +242,6 @@ body {
   align-items: center;
   gap: 12px;
   margin-bottom: 16px;
-}
-
-.auto-capture-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
 }
 
 .grid-form {
@@ -505,11 +502,6 @@ button {
   border-radius: 999px;
   font-size: 13px;
   font-weight: 700;
-}
-
-.pill-ok {
-  background: var(--ok-bg);
-  color: var(--ok);
 }
 
 .pill-neutral {
