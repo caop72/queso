@@ -1,11 +1,18 @@
-function renderCheckboxesUnidadesModal() {
+let rubroEditandoId = null;
+let proveedorEditandoId = null;
+let clienteEditandoId = null;
+
+function renderCheckboxesUnidadesModal(seleccionCompra = null, seleccionVenta = null) {
   const boxCompra = document.getElementById("merc-unidades-compra-box");
   const boxVenta = document.getElementById("merc-unidades-venta-box");
 
   if (boxCompra) {
-    const prevChecked = new Set(
-      Array.from(boxCompra.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
-    );
+    const prevChecked =
+      seleccionCompra !== null
+        ? new Set(seleccionCompra)
+        : new Set(
+            Array.from(boxCompra.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+          );
     boxCompra.innerHTML = "";
     AppState.unidadesCompraCatalogo.forEach((u, idx) => {
       const checked = prevChecked.size > 0 ? prevChecked.has(u) : idx === 0;
@@ -17,9 +24,12 @@ function renderCheckboxesUnidadesModal() {
   }
 
   if (boxVenta) {
-    const prevChecked = new Set(
-      Array.from(boxVenta.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
-    );
+    const prevChecked =
+      seleccionVenta !== null
+        ? new Set(seleccionVenta)
+        : new Set(
+            Array.from(boxVenta.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+          );
     boxVenta.innerHTML = "";
     AppState.unidadesVentaCatalogo.forEach((u, idx) => {
       const checked = prevChecked.size > 0 ? prevChecked.has(u) : idx === 0 || u === "kg detallados";
@@ -32,19 +42,68 @@ function renderCheckboxesUnidadesModal() {
 }
 
 function abrirModalNuevoRubro() {
+  rubroEditandoId = null;
   const modal = document.getElementById("modal-mercancia");
   const form = document.getElementById("form-modal-mercancia");
+  const titulo = document.getElementById("modal-mercancia-title");
+  if (titulo) titulo.textContent = "Configurar Nuevo Rubro de Mercancía";
   if (form) form.reset();
+
   const chkDet = document.getElementById("merc-permite-detallado");
   if (chkDet) chkDet.checked = true;
-  renderCheckboxesUnidadesModal();
+
+  renderCheckboxesUnidadesModal([], []);
   modal?.classList.remove("hidden");
   document.getElementById("merc-nombre")?.focus();
+}
+
+function abrirModalEditarRubro(rubId) {
+  const rub = AppState.catalogoMercancia.find((r) => r.id === rubId);
+  if (!rub) return;
+
+  rubroEditandoId = rub.id;
+  const modal = document.getElementById("modal-mercancia");
+  const titulo = document.getElementById("modal-mercancia-title");
+  const nombreInput = document.getElementById("merc-nombre");
+  const chkDet = document.getElementById("merc-permite-detallado");
+
+  if (titulo) titulo.textContent = `Modificar Rubro: ${rub.nombre}`;
+  if (nombreInput) nombreInput.value = rub.nombre || "";
+  if (chkDet) chkDet.checked = Boolean(rub.permiteDetallado);
+
+  renderCheckboxesUnidadesModal(rub.unidadesCompra || [], rub.unidadesVenta || []);
+  modal?.classList.remove("hidden");
+  nombreInput?.focus();
+}
+
+function propagarNombreRubroActualizado(nombreAnterior, nombreNuevo) {
+  if (!nombreAnterior || !nombreNuevo || nombreAnterior === nombreNuevo) return;
+
+  AppState.proveedores.forEach((p) => {
+    if (Array.isArray(p.productos)) {
+      p.productos = p.productos.map((pr) => (pr === nombreAnterior ? nombreNuevo : pr));
+    }
+  });
+
+  AppState.clientes.forEach((c) => {
+    if (Array.isArray(c.productos)) {
+      c.productos = c.productos.map((pr) => (pr === nombreAnterior ? nombreNuevo : pr));
+    }
+  });
+
+  AppState.compras.forEach((c) => {
+    if (c.producto === nombreAnterior) c.producto = nombreNuevo;
+  });
+
+  AppState.ventas.forEach((v) => {
+    if (v.producto === nombreAnterior) v.producto = nombreNuevo;
+  });
 }
 
 function initMercanciaEvents() {
   document.getElementById("btn-abrir-modal-mercancia")?.addEventListener("click", abrirModalNuevoRubro);
   document.getElementById("btn-close-modal-mercancia")?.addEventListener("click", () => {
+    rubroEditandoId = null;
     document.getElementById("modal-mercancia")?.classList.add("hidden");
   });
 
@@ -57,7 +116,9 @@ function initMercanciaEvents() {
       AppState.unidadesCompraCatalogo.push(limpio);
       saveState();
     }
-    renderCheckboxesUnidadesModal();
+    const actuales = Array.from(document.querySelectorAll('input[name="merc-u-compra"]:checked')).map((cb) => cb.value);
+    actuales.push(limpio);
+    renderCheckboxesUnidadesModal(actuales, null);
   });
 
   document.getElementById("btn-modal-add-unidad-venta")?.addEventListener("click", () => {
@@ -69,7 +130,9 @@ function initMercanciaEvents() {
       AppState.unidadesVentaCatalogo.push(limpio);
       saveState();
     }
-    renderCheckboxesUnidadesModal();
+    const actuales = Array.from(document.querySelectorAll('input[name="merc-u-venta"]:checked')).map((cb) => cb.value);
+    actuales.push(limpio);
+    renderCheckboxesUnidadesModal(null, actuales);
   });
 
   document.getElementById("form-modal-mercancia")?.addEventListener("submit", (e) => {
@@ -94,24 +157,30 @@ function initMercanciaEvents() {
       finalVenta.push("kg detallados");
     }
 
-    const existente = AppState.catalogoMercancia.find(
-      (r) => r.nombre.toLowerCase() === nombre.toLowerCase()
-    );
+    const objetivo = rubroEditandoId
+      ? AppState.catalogoMercancia.find((r) => r.id === rubroEditandoId)
+      : AppState.catalogoMercancia.find((r) => r.nombre.toLowerCase() === nombre.toLowerCase());
 
-    if (existente) {
-      existente.unidadesCompra = finalCompra;
-      existente.unidadesVenta = finalVenta;
-      existente.permiteDetallado = permiteDetallado;
+    if (objetivo) {
+      const nombreAnterior = objetivo.nombre;
+      objetivo.nombre = nombre;
+      objetivo.unidadesCompra = finalCompra;
+      objetivo.unidadesVenta = finalVenta;
+      objetivo.permiteDetallado = permiteDetallado;
+      objetivo.actualizado_en = new Date().toISOString();
+      propagarNombreRubroActualizado(nombreAnterior, nombre);
     } else {
       AppState.catalogoMercancia.push({
         id: uid("rub"),
         nombre,
         unidadesCompra: finalCompra,
         unidadesVenta: finalVenta,
-        permiteDetallado
+        permiteDetallado,
+        actualizado_en: new Date().toISOString()
       });
     }
 
+    rubroEditandoId = null;
     document.getElementById("modal-mercancia")?.classList.add("hidden");
     saveState();
     renderTodo();
@@ -130,8 +199,14 @@ function renderMercancia() {
       <td>${(rub.unidadesCompra || []).map((u) => `<span class="semaforo semaforo-amarillo">${u}</span>`).join(" ")}</td>
       <td>${(rub.unidadesVenta || []).map((u) => `<span class="semaforo semaforo-verde">${u}</span>`).join(" ")}</td>
       <td>${rub.permiteDetallado ? "Sí (Paños + kg / kg detallados)" : "Por unidad exacta"}</td>
-      <td><button type="button" class="btn-danger-outline btn-del-rubro">Eliminar</button></td>
+      <td style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn-secondary btn-edit-rubro">Editar</button>
+        <button type="button" class="btn-danger-outline btn-del-rubro">Eliminar</button>
+      </td>
     `;
+
+    tr.querySelector(".btn-edit-rubro").addEventListener("click", () => abrirModalEditarRubro(rub.id));
+
     tr.querySelector(".btn-del-rubro").addEventListener("click", () => {
       if (AppState.catalogoMercancia.length <= 1) {
         alert("Debe existir al menos un rubro en el catálogo.");
@@ -143,16 +218,20 @@ function renderMercancia() {
         renderTodo();
       }
     });
+
     tbody.appendChild(tr);
   });
 }
 
-function renderChecklistProductosProveedor() {
+function renderChecklistProductosProveedor(seleccionados = null) {
   const box = document.getElementById("prov-productos-checklist");
   if (!box) return;
-  const prevChecked = new Set(
-    Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
-  );
+  const prevChecked =
+    seleccionados !== null
+      ? new Set(seleccionados)
+      : new Set(
+          Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+        );
   box.innerHTML = "";
 
   getNombresRubrosMercancia().forEach((prod) => {
@@ -161,6 +240,43 @@ function renderChecklistProductosProveedor() {
     lbl.innerHTML = `<input type="checkbox" name="prov-prod-item" value="${prod}" ${prevChecked.has(prod) ? "checked" : ""} /> <span>${prod}</span>`;
     box.appendChild(lbl);
   });
+}
+
+function setModoEdicionProveedor(prov) {
+  const form = document.getElementById("form-proveedor");
+  const submitBtn = form?.querySelector('button[type="submit"]');
+  let cancelBtn = document.getElementById("btn-cancel-edit-prov");
+
+  if (!prov) {
+    proveedorEditandoId = null;
+    if (submitBtn) submitBtn.textContent = "Guardar Proveedor";
+    cancelBtn?.remove();
+    return;
+  }
+
+  proveedorEditandoId = prov.id;
+  document.getElementById("prov-tienda").value = prov.nombreTienda || "";
+  document.getElementById("prov-telefono").value = prov.telefono || "";
+  renderChecklistProductosProveedor(prov.productos || []);
+
+  if (submitBtn) {
+    submitBtn.textContent = "Actualizar Proveedor";
+    if (!cancelBtn && submitBtn.parentElement) {
+      cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.id = "btn-cancel-edit-prov";
+      cancelBtn.className = "btn-ghost";
+      cancelBtn.style.marginLeft = "8px";
+      cancelBtn.textContent = "Cancelar Edición";
+      cancelBtn.addEventListener("click", () => {
+        form.reset();
+        setModoEdicionProveedor(null);
+        renderChecklistProductosProveedor([]);
+      });
+      submitBtn.parentElement.appendChild(cancelBtn);
+    }
+  }
+  document.getElementById("prov-tienda")?.focus();
 }
 
 function initProveedoresEvents() {
@@ -178,6 +294,26 @@ function initProveedoresEvents() {
 
     if (!tienda || !telefono) return;
     const productos = seleccionados.length > 0 ? seleccionados : getNombresRubrosMercancia();
+
+    if (proveedorEditandoId) {
+      const idx = AppState.proveedores.findIndex((p) => p.id === proveedorEditandoId);
+      if (idx !== -1) {
+        AppState.proveedores[idx] = {
+          ...AppState.proveedores[idx],
+          nombreTienda: tienda,
+          telefono,
+          productos
+        };
+        AppState.compras.forEach((c) => {
+          if (c.proveedorId === proveedorEditandoId) c.proveedorNombre = tienda;
+        });
+      }
+      e.target.reset();
+      setModoEdicionProveedor(null);
+      saveState();
+      renderTodo();
+      return;
+    }
 
     const prov = {
       id: uid("prv"),
@@ -209,7 +345,7 @@ function initProveedoresEvents() {
 }
 
 function renderProveedores() {
-  renderChecklistProductosProveedor();
+  if (!proveedorEditandoId) renderChecklistProductosProveedor();
   const tbody = document.getElementById("proveedores-tbody");
   if (!tbody) return;
   tbody.innerHTML = "";
@@ -220,10 +356,15 @@ function renderProveedores() {
       <td><strong>${p.nombreTienda}</strong></td>
       <td>${p.telefono}</td>
       <td>${(p.productos || []).map((pr) => `<span class="semaforo semaforo-amarillo">${pr}</span>`).join(" ")}</td>
-      <td><button type="button" class="btn-danger-outline btn-del-prov">Eliminar</button></td>
+      <td style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn-secondary btn-edit-prov">Editar</button>
+        <button type="button" class="btn-danger-outline btn-del-prov">Eliminar</button>
+      </td>
     `;
+    tr.querySelector(".btn-edit-prov").addEventListener("click", () => setModoEdicionProveedor(p));
     tr.querySelector(".btn-del-prov").addEventListener("click", async () => {
       if (confirm(`¿Eliminar proveedor "${p.nombreTienda}"?`)) {
+        if (proveedorEditandoId === p.id) setModoEdicionProveedor(null);
         AppState.proveedores = AppState.proveedores.filter((x) => x.id !== p.id);
         saveState();
         renderTodo();
@@ -245,12 +386,15 @@ function obtenerProductosDisponiblesParaCliente() {
   return Array.from(setProds);
 }
 
-function renderChecklistProductosCliente() {
+function renderChecklistProductosCliente(seleccionados = null) {
   const box = document.getElementById("cli-productos-checklist");
   if (!box) return;
-  const prevChecked = new Set(
-    Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
-  );
+  const prevChecked =
+    seleccionados !== null
+      ? new Set(seleccionados)
+      : new Set(
+          Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+        );
   const disponibles = obtenerProductosDisponiblesParaCliente();
   box.innerHTML = "";
 
@@ -260,6 +404,50 @@ function renderChecklistProductosCliente() {
     lbl.innerHTML = `<input type="checkbox" name="cli-prod-item" value="${prod}" ${prevChecked.has(prod) ? "checked" : ""} /> <span>${prod}</span>`;
     box.appendChild(lbl);
   });
+}
+
+function setModoEdicionCliente(cli) {
+  const form = document.getElementById("form-cliente");
+  const submitBtn = form?.querySelector('button[type="submit"]');
+  let cancelBtn = document.getElementById("btn-cancel-edit-cli");
+
+  if (!cli) {
+    clienteEditandoId = null;
+    if (submitBtn) submitBtn.textContent = "Guardar Cliente";
+    cancelBtn?.remove();
+    return;
+  }
+
+  clienteEditandoId = cli.id;
+  document.getElementById("cli-nombre-completo").value = cli.nombreApellidos || "";
+  document.getElementById("cli-cedula").value = cli.cedula || "";
+  document.getElementById("cli-telefono").value = cli.telefono || "";
+  if (document.getElementById("cli-ubicacion")) {
+    document.getElementById("cli-ubicacion").value = cli.ubicacion || "";
+  }
+  if (document.getElementById("cli-modalidad-pedido")) {
+    document.getElementById("cli-modalidad-pedido").value = cli.modalidadPedido || "por_piezas";
+  }
+  renderChecklistProductosCliente(cli.productos || []);
+
+  if (submitBtn) {
+    submitBtn.textContent = "Actualizar Cliente";
+    if (!cancelBtn && submitBtn.parentElement) {
+      cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.id = "btn-cancel-edit-cli";
+      cancelBtn.className = "btn-ghost";
+      cancelBtn.style.marginLeft = "8px";
+      cancelBtn.textContent = "Cancelar Edición";
+      cancelBtn.addEventListener("click", () => {
+        form.reset();
+        setModoEdicionCliente(null);
+        renderChecklistProductosCliente([]);
+      });
+      submitBtn.parentElement.appendChild(cancelBtn);
+    }
+  }
+  document.getElementById("cli-nombre-completo")?.focus();
 }
 
 function initClientesEvents() {
@@ -277,6 +465,30 @@ function initClientesEvents() {
     ).map((cb) => cb.value);
 
     if (!nombreApellidos || !cedula || !telefono) return;
+    const productosFinal = seleccionados.length > 0 ? seleccionados : obtenerProductosDisponiblesParaCliente();
+
+    if (clienteEditandoId) {
+      const idx = AppState.clientes.findIndex((c) => c.id === clienteEditandoId);
+      if (idx !== -1) {
+        AppState.clientes[idx] = {
+          ...AppState.clientes[idx],
+          nombreApellidos,
+          cedula,
+          telefono,
+          ubicacion,
+          modalidadPedido: modalidad,
+          productos: productosFinal
+        };
+        AppState.ventas.forEach((v) => {
+          if (v.clienteId === clienteEditandoId) v.clienteNombre = nombreApellidos;
+        });
+      }
+      e.target.reset();
+      setModoEdicionCliente(null);
+      saveState();
+      renderTodo();
+      return;
+    }
 
     const cli = {
       id: uid("cli"),
@@ -287,7 +499,7 @@ function initClientesEvents() {
       lat: AppState.coords?.lat,
       lng: AppState.coords?.lng,
       modalidadPedido: modalidad,
-      productos: seleccionados.length > 0 ? seleccionados : obtenerProductosDisponiblesParaCliente()
+      productos: productosFinal
     };
 
     AppState.clientes.unshift(cli);
@@ -318,7 +530,7 @@ function initClientesEvents() {
 }
 
 function renderClientes() {
-  renderChecklistProductosCliente();
+  if (!clienteEditandoId) renderChecklistProductosCliente();
   const tbody = document.getElementById("clientes-tbody");
   if (!tbody) return;
   tbody.innerHTML = "";
@@ -334,10 +546,15 @@ function renderClientes() {
         <span class="semaforo semaforo-verde">${modLabel}</span><br>
         <small>${(c.productos || []).join(", ")}</small>
       </td>
-      <td><button type="button" class="btn-danger-outline btn-del-cli">Eliminar</button></td>
+      <td style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn-secondary btn-edit-cli">Editar</button>
+        <button type="button" class="btn-danger-outline btn-del-cli">Eliminar</button>
+      </td>
     `;
+    tr.querySelector(".btn-edit-cli").addEventListener("click", () => setModoEdicionCliente(c));
     tr.querySelector(".btn-del-cli").addEventListener("click", async () => {
       if (confirm(`¿Eliminar cliente "${c.nombreApellidos}"?`)) {
+        if (clienteEditandoId === c.id) setModoEdicionCliente(null);
         AppState.clientes = AppState.clientes.filter((x) => x.id !== c.id);
         saveState();
         renderTodo();
