@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión Mediador de Queso Artesanal — Guárico</title>
+  <title>Gestión Mediador de Queso Artesanal</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -11,7 +11,7 @@
   <!-- ACCESO POR PIN DE 4 DÍGITOS -->
   <section id="login-screen" class="login-wrapper">
     <div class="login-card">
-      <div class="brand-badge">MEDIADOR ÚNICO · GUÁRICO</div>
+      <div class="brand-badge">MEDIADOR ÚNICO</div>
       <h1>Queso Artesanal</h1>
       <p class="subtitle">Ingrese su PIN de 4 dígitos para operar</p>
 
@@ -44,14 +44,9 @@
       <div class="topbar-left">
         <button type="button" id="btn-toggle-nav" class="btn-icon" aria-label="Menú">☰</button>
         <div>
-          <span class="topbar-tag">MEDIADOR ÚNICO · GUÁRICO</span>
+          <span class="topbar-tag">MEDIADOR ÚNICO</span>
           <h2 id="active-section-title">Compra</h2>
         </div>
-      </div>
-      <div class="topbar-right">
-        <span id="gps-indicator" class="pill pill-neutral">GPS: Detectando...</span>
-        <span id="time-indicator" class="pill pill-neutral">Hora: --:--:--</span>
-        <button type="button" id="btn-lock-app" class="btn-ghost">Bloquear</button>
       </div>
     </header>
 
@@ -68,6 +63,7 @@
           <button type="button" class="nav-btn" data-tab="chat">Chat Privado</button>
           <button type="button" class="nav-btn" data-tab="reclamos">Quejas y Reclamos</button>
           <button type="button" class="nav-btn" data-tab="vehiculos">Vehículos y Pólizas</button>
+          <button type="button" id="btn-lock-app" class="nav-btn nav-btn-lock">Bloquear</button>
         </nav>
       </aside>
 
@@ -126,12 +122,9 @@
             <div class="card-header-row">
               <div>
                 <h3>Registrar Compra</h3>
-                <p class="helper-text">Seleccione proveedor y sus productos, tipo de unidad (con <strong>+</strong>), cantidad, precio de compra ($), ubicación en mapa y time automático.</p>
+                <p class="helper-text">Seleccione proveedor y sus productos, tipo de unidad (con <strong>+</strong>), cantidad, precio de compra ($), ubicación en mapa y time.</p>
               </div>
-              <div class="auto-capture-badges">
-                <span id="compra-time-badge" class="pill pill-neutral">Time: Automático</span>
-                <span id="compra-gps-badge" class="pill pill-neutral">Ubicación: GPS</span>
-              </div>
+              <span id="compra-time-badge" class="pill pill-neutral">Time: --</span>
             </div>
 
             <form id="form-compra" class="grid-form">
@@ -165,7 +158,7 @@
 
               <div class="form-group">
                 <label for="cmp-ubicacion">Ubicación Mapa</label>
-                <input id="cmp-ubicacion" type="text" readonly />
+                <input id="cmp-ubicacion" type="text" placeholder="Referencia o coordenadas" />
               </div>
 
               <div class="form-group">
@@ -266,7 +259,7 @@
 
               <div class="form-group">
                 <label for="cli-ubicacion">Ubicación Mapa</label>
-                <input id="cli-ubicacion" type="text" readonly />
+                <input id="cli-ubicacion" type="text" placeholder="Referencia o coordenadas" />
               </div>
 
               <div class="form-group">
@@ -313,9 +306,9 @@
             <div class="card-header-row">
               <div>
                 <h3>Registrar Venta</h3>
-                <p class="helper-text">Cliente, time automático, producto, selector del ID del producto, unidad (con <strong>+</strong>), cantidad en kilos, precio de venta ($), total venta ($), foto, abono por fecha, resta ($) y devolución/nota.</p>
+                <p class="helper-text">Cliente, time, producto, selector del ID del producto, unidad (con <strong>+</strong>), cantidad en kilos, precio de venta ($), total venta ($), foto, abono por fecha, resta ($) y devolución/nota.</p>
               </div>
-              <span id="venta-time-badge" class="pill pill-neutral">Time: Automático</span>
+              <span id="venta-time-badge" class="pill pill-neutral">Time: --</span>
             </div>
 
             <form id="form-venta" class="grid-form">
@@ -478,8 +471,8 @@
           <div class="card">
             <div class="card-header-row">
               <div>
-                <h3>Mapa Operativo en Guárico y Sugerencia de Ruta</h3>
-                <p id="ruta-sugerida-texto" class="helper-text">Calculando ruta sugerida según GPS...</p>
+                <h3>Mapa Operativo y Sugerencia de Ruta</h3>
+                <p id="ruta-sugerida-texto" class="helper-text">Calculando ruta sugerida...</p>
               </div>
               <button type="button" id="btn-centrar-gps" class="btn-secondary">Centrar en mi GPS</button>
             </div>
@@ -664,6 +657,5 @@
   <script src="deposito-terceros.js"></script>
   <script src="operaciones.js"></script>
   <script src="mapa-rutas.js"></script>
-  <script src="analitica-ia.js"></script>
 </body>
 </html>
