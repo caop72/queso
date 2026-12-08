@@ -53,6 +53,7 @@
     <div class="workspace">
       <aside id="sidebar" class="sidebar">
         <nav class="nav-list" aria-label="Navegación principal">
+          <button type="button" class="nav-btn" data-tab="mercancia">Mercancía</button>
           <button type="button" class="nav-btn" data-tab="proveedores">Proveedores</button>
           <button type="button" class="nav-btn active" data-tab="compra">Compra</button>
           <button type="button" class="nav-btn" data-tab="deposito">Depósito</button>
@@ -68,11 +69,39 @@
       </aside>
 
       <main class="main-content">
+        <!-- 0. MERCANCÍA -->
+        <section id="tab-mercancia" class="tab-panel">
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h3>Catálogo de Mercancía y Unidades</h3>
+                <p class="helper-text">Defina las características estructurales de cada rubro: unidades de <strong>Compra</strong> (ej. Paño, Caja) y unidades de <strong>Venta</strong> (ej. Paño, Piezas, kg detallados, Cartón, Unidades). Precios y cantidades se registran en cada operación.</p>
+              </div>
+              <button type="button" id="btn-abrir-modal-mercancia" class="btn-primary">+ Nuevo Rubro</button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Producto / Rubro</th>
+                    <th>Unidades en Compra</th>
+                    <th>Unidades en Venta</th>
+                    <th>Fraccionamiento</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="mercancia-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- 1. PROVEEDORES -->
         <section id="tab-proveedores" class="tab-panel">
           <div class="card">
             <h3>Registrar Proveedor</h3>
-            <p class="helper-text">Nombre de la tienda, teléfono y productos ofertados (selector múltiple con botón <strong>+</strong> para agregar nuevos tipos).</p>
+            <p class="helper-text">Nombre de la tienda, teléfono y productos ofertados (selector múltiple con botón <strong>+</strong> para crear un nuevo rubro y configurar sus unidades).</p>
             <form id="form-proveedor" class="grid-form">
               <div class="form-group">
                 <label for="prov-tienda">Nombre de la Tienda</label>
@@ -87,7 +116,7 @@
               <div class="form-group full-span">
                 <div class="card-header-row" style="margin-bottom:6px;">
                   <label style="margin:0;">Productos (Selector Múltiple)</label>
-                  <button type="button" id="btn-add-tipo-producto" class="btn-plus" title="Agregar nuevo tipo de producto">+</button>
+                  <button type="button" id="btn-add-tipo-producto" class="btn-plus" title="Crear nuevo rubro y configurar unidades">+</button>
                 </div>
                 <div id="prov-productos-checklist" class="multi-check-grid"></div>
               </div>
@@ -122,7 +151,7 @@
             <div class="card-header-row">
               <div>
                 <h3>Registrar Compra</h3>
-                <p class="helper-text">Seleccione proveedor y sus productos, tipo de unidad (con <strong>+</strong>), cantidad, precio de compra ($), ubicación en mapa y time.</p>
+                <p class="helper-text">Seleccione proveedor, producto y unidad configurada (con opción <strong>+</strong> para añadir unidad o crear rubro), cantidad, kg por paño si aplica, precio de compra ($), ubicación en mapa y time.</p>
               </div>
               <span id="compra-time-badge" class="pill pill-neutral">Time: --</span>
             </div>
@@ -135,20 +164,28 @@
 
               <div class="form-group">
                 <label for="cmp-producto">Producto del Proveedor</label>
-                <select id="cmp-producto" required></select>
-              </div>
-
-              <div class="form-group">
-                <label for="cmp-unidad">Tipo de Unidad</label>
                 <div class="input-with-plus">
-                  <select id="cmp-unidad"></select>
-                  <button type="button" id="btn-cmp-add-unidad" class="btn-plus" title="Agregar tipo de unidad">+</button>
+                  <select id="cmp-producto" required></select>
+                  <button type="button" id="btn-cmp-add-rubro" class="btn-plus" title="Crear nuevo rubro">+</button>
                 </div>
               </div>
 
               <div class="form-group">
-                <label for="cmp-cantidad">Cantidad (kg / unidades)</label>
-                <input id="cmp-cantidad" type="number" step="0.01" min="0.01" required placeholder="Ej: 45.00" />
+                <label for="cmp-unidad">Tipo de Unidad (Compra)</label>
+                <div class="input-with-plus">
+                  <select id="cmp-unidad"></select>
+                  <button type="button" id="btn-cmp-add-unidad" class="btn-plus" title="Agregar unidad de compra">+</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="cmp-cantidad">Cantidad (unidades / paños / cajas)</label>
+                <input id="cmp-cantidad" type="number" step="0.01" min="0.01" required placeholder="Ej: 10" />
+              </div>
+
+              <div class="form-group" id="cmp-kg-por-pano-group">
+                <label for="cmp-kg-por-pano">Kg por Paño / Unidad (si aplica)</label>
+                <input id="cmp-kg-por-pano" type="number" step="0.01" min="0" placeholder="Ej: 12.00" />
               </div>
 
               <div class="form-group">
@@ -179,8 +216,8 @@
                     <strong id="cmp-total-usd">$0,00</strong>
                   </div>
                   <div class="moneda-card">
-                    <span>ID Lote / Producto Generado</span>
-                    <strong id="cmp-lote-preview">LOTE-AUTO</strong>
+                    <span>Peso Total Calculado (kg)</span>
+                    <strong id="cmp-kg-total-display">0,00 kg</strong>
                   </div>
                 </div>
               </div>
@@ -196,7 +233,7 @@
                     <th>Time / Ubicación</th>
                     <th>Proveedor</th>
                     <th>Producto / ID</th>
-                    <th>Unidad / Cantidad</th>
+                    <th>Unidad / Cantidad / Kg</th>
                     <th>Precio ($) / Total ($)</th>
                     <th>Acción</th>
                   </tr>
@@ -306,7 +343,7 @@
             <div class="card-header-row">
               <div>
                 <h3>Registrar Venta</h3>
-                <p class="helper-text">Cliente, time, producto, selector del ID del producto, unidad (con <strong>+</strong>), cantidad en kilos, precio de venta ($), total venta ($), foto, abono por fecha, resta ($) y devolución/nota.</p>
+                <p class="helper-text">Cliente, time, producto, selector del ID del producto, unidad configurada en Mercancía (incluye <strong>kg detallados</strong> y opción <strong>+</strong>), cantidad en kilos, precio de venta ($), total venta ($), foto, abono por fecha, resta ($) y devolución/nota.</p>
               </div>
               <span id="venta-time-badge" class="pill pill-neutral">Time: --</span>
             </div>
@@ -333,16 +370,16 @@
               </div>
 
               <div class="form-group">
-                <label for="vta-unidad">Unidad</label>
+                <label for="vta-unidad">Unidad (Venta / Detallado)</label>
                 <div class="input-with-plus">
                   <select id="vta-unidad"></select>
-                  <button type="button" id="btn-vta-add-unidad" class="btn-plus" title="Agregar unidad">+</button>
+                  <button type="button" id="btn-vta-add-unidad" class="btn-plus" title="Agregar unidad de venta">+</button>
                 </div>
               </div>
 
               <div class="form-group">
                 <label for="vta-kilos">Cantidad en Kilos (kg)</label>
-                <input id="vta-kilos" type="number" step="0.01" min="0.01" required placeholder="Ej: 25.50" />
+                <input id="vta-kilos" type="number" step="0.01" min="0.01" required placeholder="Ej: 6.50" />
               </div>
 
               <div class="form-group">
@@ -624,6 +661,51 @@
           </div>
         </section>
       </main>
+    </div>
+  </div>
+
+  <!-- MODAL PARA CREAR NUEVO RUBRO / MERCANCÍA Y SUS UNIDADES -->
+  <div id="modal-mercancia" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-mercancia-title">
+    <div class="modal-card">
+      <div class="card-header-row">
+        <h3 id="modal-mercancia-title">Configurar Nuevo Rubro de Mercancía</h3>
+        <button type="button" id="btn-close-modal-mercancia" class="btn-ghost">Cerrar</button>
+      </div>
+      <p class="helper-text">Indique el nombre del rubro y qué unidades aplicarán en <strong>Compra</strong> y en <strong>Venta</strong>. Los precios y cantidades se definen en cada operación.</p>
+
+      <form id="form-modal-mercancia" class="grid-form">
+        <div class="form-group full-span">
+          <label for="merc-nombre">Nombre del Rubro / Producto</label>
+          <input id="merc-nombre" type="text" required placeholder="Ej: Queso de Mano o Huevos" />
+        </div>
+
+        <div class="form-group full-span">
+          <div class="card-header-row" style="margin-bottom:4px;">
+            <label style="margin:0;">Unidades para Compra</label>
+            <button type="button" id="btn-modal-add-unidad-compra" class="btn-plus" title="Agregar unidad de compra">+</button>
+          </div>
+          <div id="merc-unidades-compra-box" class="multi-check-grid"></div>
+        </div>
+
+        <div class="form-group full-span">
+          <div class="card-header-row" style="margin-bottom:4px;">
+            <label style="margin:0;">Unidades para Venta</label>
+            <button type="button" id="btn-modal-add-unidad-venta" class="btn-plus" title="Agregar unidad de venta">+</button>
+          </div>
+          <div id="merc-unidades-venta-box" class="multi-check-grid"></div>
+        </div>
+
+        <div class="form-group full-span">
+          <label class="check-pill">
+            <input id="merc-permite-detallado" type="checkbox" checked />
+            <span>Permite fraccionamiento / kg por paño o kg detallados</span>
+          </label>
+        </div>
+
+        <div class="form-group full-span">
+          <button type="submit" class="btn-primary full-width">Guardar Rubro en Mercancía</button>
+        </div>
+      </form>
     </div>
   </div>
 
