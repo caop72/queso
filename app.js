@@ -1,6 +1,6 @@
 const CONFIG = {
   API_URL: "https://script.google.com/macros/s/AKfycbxjVyma7PX1WTBxufZ2b1k4Lia2bKkOQpR4z2tkpESXSWp9AbL-_qBg689uJLSdZ0Oz/exec",
-  STORAGE_KEY: "queso_guarico_state_v3",
+  STORAGE_KEY: "queso_artesanal_state_v4",
   MEDIDOR_ID: "USR-0002-861",
   MEDIDOR_PIN: "1234"
 };
@@ -14,11 +14,9 @@ const AppState = {
     id_usuario: CONFIG.MEDIDOR_ID,
     pin: CONFIG.MEDIDOR_PIN
   },
-  gps: {
+  coords: {
     lat: 8.9114,
-    lng: -67.3589,
-    zona: "San Juan de los Morros / Guárico",
-    ok: false
+    lng: -67.3589
   },
   tiposProducto: [...DEFAULT_TIPOS_PRODUCTO],
   unidadesMedida: [...DEFAULT_UNIDADES_MEDIDA],
@@ -98,80 +96,31 @@ function uid(prefix = "id") {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 }
 
-function getUbicacionTexto() {
-  return `${AppState.gps.zona} (${AppState.gps.lat}, ${AppState.gps.lng})`;
-}
-
-function actualizarTimeYUbicacionUI() {
+function refrescarTimeEstatico() {
   const timeStr = ahoraTimeStr();
-  const ubiStr = getUbicacionTexto();
+  const cmpBadge = document.getElementById("compra-time-badge");
+  const vtaBadge = document.getElementById("venta-time-badge");
+  const cmpInput = document.getElementById("cmp-time");
+  const vtaInput = document.getElementById("vta-time");
 
-  const timePill = document.getElementById("time-indicator");
-  if (timePill) timePill.textContent = `Hora: ${timeStr.slice(-8)}`;
-
-  const cmpTimeBadge = document.getElementById("compra-time-badge");
-  const cmpGpsBadge = document.getElementById("compra-gps-badge");
-  const vtaTimeBadge = document.getElementById("venta-time-badge");
-
-  if (cmpTimeBadge) cmpTimeBadge.textContent = `Time: ${timeStr}`;
-  if (cmpGpsBadge) {
-    cmpGpsBadge.textContent = `Ubicación: ${ubiStr}`;
-    cmpGpsBadge.className = AppState.gps.ok ? "pill pill-ok" : "pill pill-neutral";
-  }
-  if (vtaTimeBadge) vtaTimeBadge.textContent = `Time: ${timeStr}`;
-
-  const cmpTimeInput = document.getElementById("cmp-time");
-  const cmpUbiInput = document.getElementById("cmp-ubicacion");
-  const vtaTimeInput = document.getElementById("vta-time");
-  const cliUbiInput = document.getElementById("cli-ubicacion");
-
-  if (cmpTimeInput) cmpTimeInput.value = timeStr;
-  if (cmpUbiInput) cmpUbiInput.value = ubiStr;
-  if (vtaTimeInput) vtaTimeInput.value = timeStr;
-  if (cliUbiInput) cliUbiInput.value = ubiStr;
+  if (cmpBadge) cmpBadge.textContent = `Time: ${timeStr}`;
+  if (vtaBadge) vtaBadge.textContent = `Time: ${timeStr}`;
+  if (cmpInput) cmpInput.value = timeStr;
+  if (vtaInput) vtaInput.value = timeStr;
 }
 
-function detectarZonaGuarico(lat, lng) {
-  if (lat > 9.55) return "Eje Norte / Guárico";
-  if (lat < 8.35) return "Eje Sur / Camaguán-Calabozo";
-  if (lng < -67.5) return "Eje Occidental / Calabozo";
-  if (lng > -66.2) return "Eje Oriental / Valle de la Pascua";
-  return "Eje Central / Guárico";
-}
-
-function iniciarGPS() {
-  const pill = document.getElementById("gps-indicator");
-  actualizarTimeYUbicacionUI();
-
-  if (!navigator.geolocation) {
-    if (pill) pill.textContent = `GPS: ${AppState.gps.zona}`;
-    return;
-  }
-
-  navigator.geolocation.watchPosition(
+function capturarCoordenadasSilenciosas() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(
     (pos) => {
-      const { latitude, longitude } = pos.coords;
-      AppState.gps = {
-        lat: Number(latitude.toFixed(6)),
-        lng: Number(longitude.toFixed(6)),
-        zona: detectarZonaGuarico(latitude, longitude),
-        ok: true
+      AppState.coords = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6))
       };
-      if (pill) {
-        pill.textContent = `GPS: ${AppState.gps.zona}`;
-        pill.className = "pill pill-ok";
-      }
-      actualizarTimeYUbicacionUI();
       saveState();
     },
-    () => {
-      if (pill) {
-        pill.textContent = `GPS: ${AppState.gps.zona}`;
-        pill.className = "pill pill-neutral";
-      }
-      actualizarTimeYUbicacionUI();
-    },
-    { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 }
+    () => {},
+    { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }
   );
 }
 
@@ -192,13 +141,12 @@ async function apiCall(payload) {
     });
     return await resp.json();
   } catch (e) {
-    console.warn("Envío directo a backend pendiente o sin red:", e);
+    console.warn("Envío directo a backend sin conexión o pendiente:", e);
     return { ok: false, offline: true };
   }
 }
 
 function renderTodo() {
-  actualizarTimeYUbicacionUI();
   if (typeof renderProveedores === "function") renderProveedores();
   if (typeof renderSelectProveedoresCompra === "function") renderSelectProveedoresCompra();
   if (typeof renderSelectsUnidades === "function") renderSelectsUnidades();
@@ -231,7 +179,7 @@ function initNavigation() {
     vehiculos: "Vehículos y Pólizas"
   };
 
-  document.querySelectorAll(".nav-btn").forEach((btn) => {
+  document.querySelectorAll(".nav-btn[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tab = btn.dataset.tab;
       document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
@@ -245,6 +193,7 @@ function initNavigation() {
       if (titleEl) titleEl.textContent = titles[tab] || tab;
 
       document.getElementById("sidebar")?.classList.remove("open");
+      refrescarTimeEstatico();
       renderTodo();
 
       if (tab === "mapa" && typeof redibujarMapa === "function") {
@@ -291,6 +240,7 @@ function initLogin() {
       statusEl.textContent = "";
       document.getElementById("login-screen").classList.add("hidden");
       document.getElementById("app-shell").classList.remove("hidden");
+      refrescarTimeEstatico();
       renderTodo();
       if (typeof redibujarMapa === "function") setTimeout(redibujarMapa, 150);
     } else {
@@ -304,8 +254,8 @@ document.addEventListener("DOMContentLoaded", () => {
   loadState();
   initLogin();
   initNavigation();
-  iniciarGPS();
-  setInterval(actualizarTimeYUbicacionUI, 1000);
+  capturarCoordenadasSilenciosas();
+  refrescarTimeEstatico();
 
   const gastoFecha = document.getElementById("gasto-fecha");
   const abnFecha = document.getElementById("abn-fecha");
