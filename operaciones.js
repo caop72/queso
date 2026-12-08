@@ -40,7 +40,7 @@ function renderProductosDeProveedorCompra(proveedorId) {
   const lista =
     prov && Array.isArray(prov.productos) && prov.productos.length > 0
       ? prov.productos
-      : AppState.tiposProducto;
+      : getNombresRubrosMercancia();
 
   lista.forEach((pr) => {
     const opt = document.createElement("option");
@@ -52,15 +52,47 @@ function renderProductosDeProveedorCompra(proveedorId) {
   if (prev && Array.from(selProd.options).some((o) => o.value === prev)) {
     selProd.value = prev;
   }
+  actualizarUnidadesCompraPorProducto(selProd.value);
+}
+
+function actualizarUnidadesCompraPorProducto(nombreProducto, unidadPreferida) {
+  const selUnidad = document.getElementById("cmp-unidad");
+  if (!selUnidad) return;
+  const prev = unidadPreferida || selUnidad.value;
+  const cfg = getConfigRubro(nombreProducto);
+  const unidades =
+    Array.isArray(cfg.unidadesCompra) && cfg.unidadesCompra.length > 0
+      ? cfg.unidadesCompra
+      : AppState.unidadesCompraCatalogo;
+
+  selUnidad.innerHTML = "";
+  unidades.forEach((u) => {
+    const opt = document.createElement("option");
+    opt.value = u;
+    opt.textContent = u;
+    selUnidad.appendChild(opt);
+  });
+
+  if (prev && Array.from(selUnidad.options).some((o) => o.value === prev)) {
+    selUnidad.value = prev;
+  }
 }
 
 function calcularVistaCompra() {
   const cant = Number(document.getElementById("cmp-cantidad")?.value || 0);
+  const kgPorPano = Number(document.getElementById("cmp-kg-por-pano")?.value || 0);
   const precio = Number(document.getElementById("cmp-precio")?.value || 0);
-  const total = Number((cant * precio).toFixed(2));
-  const el = document.getElementById("cmp-total-usd");
-  if (el) el.textContent = fmtUSD(total);
-  return total;
+
+  const kgTotales = kgPorPano > 0 ? Number((cant * kgPorPano).toFixed(2)) : cant;
+  const baseCobro = kgPorPano > 0 ? kgTotales : cant;
+  const total = Number((baseCobro * precio).toFixed(2));
+
+  const totalEl = document.getElementById("cmp-total-usd");
+  const kgEl = document.getElementById("cmp-kg-total-display");
+  if (totalEl) totalEl.textContent = fmtUSD(total);
+  if (kgEl) kgEl.textContent = `${fmtMoney(kgTotales)} kg`;
+
+  return { kgTotales, total };
 }
 
 function renderSelectClientesVenta() {
@@ -91,6 +123,33 @@ function renderSelectClientesVenta() {
   renderProductosYIdsVenta();
 }
 
+function actualizarUnidadesVentaPorProducto(nombreProducto, unidadPreferida) {
+  const selUnidad = document.getElementById("vta-unidad");
+  if (!selUnidad) return;
+  const prev = unidadPreferida || selUnidad.value;
+  const cfg = getConfigRubro(nombreProducto);
+  const unidades =
+    Array.isArray(cfg.unidadesVenta) && cfg.unidadesVenta.length > 0
+      ? [...cfg.unidadesVenta]
+      : [...AppState.unidadesVentaCatalogo];
+
+  if (cfg.permiteDetallado && !unidades.includes("kg detallados")) {
+    unidades.push("kg detallados");
+  }
+
+  selUnidad.innerHTML = "";
+  unidades.forEach((u) => {
+    const opt = document.createElement("option");
+    opt.value = u;
+    opt.textContent = u;
+    selUnidad.appendChild(opt);
+  });
+
+  if (prev && Array.from(selUnidad.options).some((o) => o.value === prev)) {
+    selUnidad.value = prev;
+  }
+}
+
 function renderProductosYIdsVenta() {
   const selProd = document.getElementById("vta-producto");
   const selIdProd = document.getElementById("vta-id-producto");
@@ -101,7 +160,7 @@ function renderProductosYIdsVenta() {
     const disponibles =
       typeof obtenerProductosDisponiblesParaCliente === "function"
         ? obtenerProductosDisponiblesParaCliente()
-        : AppState.tiposProducto;
+        : getNombresRubrosMercancia();
 
     const listaCliente =
       cli && Array.isArray(cli.productos) && cli.productos.length > 0
@@ -119,6 +178,7 @@ function renderProductosYIdsVenta() {
     if (prevProd && Array.from(selProd.options).some((o) => o.value === prevProd)) {
       selProd.value = prevProd;
     }
+    actualizarUnidadesVentaPorProducto(selProd.value);
   }
 
   if (selIdProd) {
@@ -137,7 +197,7 @@ function renderProductosYIdsVenta() {
       lotesCoincidentes.forEach((lote) => {
         const opt = document.createElement("option");
         opt.value = lote.id;
-        opt.textContent = `${lote.id} · ${lote.producto} (${fmtMoney(lote.cantidad)} ${lote.unidad})`;
+        opt.textContent = `${lote.id} · ${lote.producto} (${fmtMoney(lote.kgTotales || lote.cantidad)} kg · ${lote.unidad})`;
         selIdProd.appendChild(opt);
       });
     }
@@ -167,13 +227,38 @@ function initCompraEvents() {
     renderProductosDeProveedorCompra(e.target.value);
   });
 
-  document.getElementById("btn-cmp-add-unidad")?.addEventListener("click", () => {
-    if (typeof agregarNuevaUnidadMedidaUI === "function") {
-      agregarNuevaUnidadMedidaUI("cmp-unidad");
+  document.getElementById("cmp-producto")?.addEventListener("change", (e) => {
+    actualizarUnidadesCompraPorProducto(e.target.value);
+  });
+
+  document.getElementById("btn-cmp-add-rubro")?.addEventListener("click", () => {
+    if (typeof abrirModalNuevoRubro === "function") {
+      abrirModalNuevoRubro();
     }
   });
 
-  ["cmp-cantidad", "cmp-precio"].forEach((id) => {
+  document.getElementById("btn-cmp-add-unidad")?.addEventListener("click", () => {
+    const prodActual = document.getElementById("cmp-producto")?.value;
+    const nueva = prompt(`Agregar unidad de compra para "${prodActual}":`);
+    if (!nueva) return;
+    const limpio = nueva.trim();
+    if (!limpio) return;
+
+    if (!AppState.unidadesCompraCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
+      AppState.unidadesCompraCatalogo.push(limpio);
+    }
+    const cfg = AppState.catalogoMercancia.find(
+      (r) => r.nombre.toLowerCase() === String(prodActual || "").toLowerCase()
+    );
+    if (cfg && !cfg.unidadesCompra.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
+      cfg.unidadesCompra.push(limpio);
+    }
+    saveState();
+    actualizarUnidadesCompraPorProducto(prodActual, limpio);
+    if (typeof renderMercancia === "function") renderMercancia();
+  });
+
+  ["cmp-cantidad", "cmp-kg-por-pano", "cmp-precio"].forEach((id) => {
     document.getElementById(id)?.addEventListener("input", calcularVistaCompra);
   });
 
@@ -183,6 +268,7 @@ function initCompraEvents() {
     const producto = document.getElementById("cmp-producto")?.value;
     const unidad = document.getElementById("cmp-unidad")?.value || "Paño";
     const cantidad = Number(document.getElementById("cmp-cantidad")?.value || 0);
+    const kgPorPano = Number(document.getElementById("cmp-kg-por-pano")?.value || 0);
     const precioCompraUsd = Number(document.getElementById("cmp-precio")?.value || 0);
     const ubicacionStr = (document.getElementById("cmp-ubicacion")?.value || "").trim();
 
@@ -195,7 +281,9 @@ function initCompraEvents() {
       return;
     }
 
-    const totalUsd = Number((cantidad * precioCompraUsd).toFixed(2));
+    const kgTotales = kgPorPano > 0 ? Number((cantidad * kgPorPano).toFixed(2)) : cantidad;
+    const baseCobro = kgPorPano > 0 ? kgTotales : cantidad;
+    const totalUsd = Number((baseCobro * precioCompraUsd).toFixed(2));
     const timeStr = ahoraTimeStr();
 
     const compra = {
@@ -210,6 +298,8 @@ function initCompraEvents() {
       producto,
       unidad,
       cantidad,
+      kgPorPano,
+      kgTotales,
       precioCompraUsd,
       totalUsd
     };
@@ -231,7 +321,7 @@ function initCompraEvents() {
         id_productor: prov.id,
         nombre_productor: prov.nombreTienda,
         variedad: producto,
-        kilos: cantidad,
+        kilos: kgTotales,
         precio_unitario: precioCompraUsd,
         moneda: "USD",
         tasa_cambio: 1,
@@ -241,6 +331,8 @@ function initCompraEvents() {
           id_lote_producto: compra.id,
           unidad,
           cantidad,
+          kgPorPano,
+          kgTotales,
           time: timeStr,
           ubicacion: ubicacionStr
         })
@@ -255,12 +347,17 @@ function renderCompras() {
   tbody.innerHTML = "";
 
   AppState.compras.forEach((c) => {
+    const detallePano =
+      Number(c.kgPorPano || 0) > 0
+        ? `${fmtMoney(c.cantidad)} ${c.unidad} × ${fmtMoney(c.kgPorPano)} kg = <strong>${fmtMoney(c.kgTotales)} kg</strong>`
+        : `${fmtMoney(c.cantidad)} · <span class="semaforo semaforo-amarillo">${c.unidad}</span>`;
+
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><strong>${c.time || c.fecha}</strong><br><small>${c.ubicacion || "—"}</small></td>
       <td><strong>${c.proveedorNombre}</strong></td>
       <td><strong>${c.producto}</strong><br><small>ID: ${c.id}</small></td>
-      <td>${fmtMoney(c.cantidad)} · <span class="semaforo semaforo-amarillo">${c.unidad}</span></td>
+      <td>${detallePano}</td>
       <td>${fmtUSD(c.precioCompraUsd)} /u · <strong>${fmtUSD(c.totalUsd)}</strong></td>
       <td><button type="button" class="btn-danger-outline btn-del-cmp">Eliminar</button></td>
     `;
@@ -281,9 +378,24 @@ function initVentaEvents() {
   document.getElementById("vta-producto")?.addEventListener("change", renderProductosYIdsVenta);
 
   document.getElementById("btn-vta-add-unidad")?.addEventListener("click", () => {
-    if (typeof agregarNuevaUnidadMedidaUI === "function") {
-      agregarNuevaUnidadMedidaUI("vta-unidad");
+    const prodActual = document.getElementById("vta-producto")?.value;
+    const nueva = prompt(`Agregar unidad de venta para "${prodActual}" (ej: kg detallados, Cartón, Unidades):`);
+    if (!nueva) return;
+    const limpio = nueva.trim();
+    if (!limpio) return;
+
+    if (!AppState.unidadesVentaCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
+      AppState.unidadesVentaCatalogo.push(limpio);
     }
+    const cfg = AppState.catalogoMercancia.find(
+      (r) => r.nombre.toLowerCase() === String(prodActual || "").toLowerCase()
+    );
+    if (cfg && !cfg.unidadesVenta.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
+      cfg.unidadesVenta.push(limpio);
+    }
+    saveState();
+    actualizarUnidadesVentaPorProducto(prodActual, limpio);
+    if (typeof renderMercancia === "function") renderMercancia();
   });
 
   ["vta-kilos", "vta-precio", "vta-devolucion-kg", "vta-abono-monto"].forEach((id) => {
@@ -308,7 +420,7 @@ function initVentaEvents() {
     const cli = AppState.clientes.find((c) => c.id === document.getElementById("vta-cliente")?.value);
     const producto = document.getElementById("vta-producto")?.value;
     const idProducto = document.getElementById("vta-id-producto")?.value || "ID-GEN-001";
-    const unidad = document.getElementById("vta-unidad")?.value || "Paño";
+    const unidad = document.getElementById("vta-unidad")?.value || "kg detallados";
     const kilos = Number(document.getElementById("vta-kilos")?.value || 0);
     const precioVentaUsd = Number(document.getElementById("vta-precio")?.value || 0);
     const abonoInicial = Math.max(0, Number(document.getElementById("vta-abono-monto")?.value || 0));
@@ -469,7 +581,7 @@ function renderVentas() {
       <td><strong>${v.time || v.fecha}</strong>${fotoHtml}</td>
       <td><strong>${v.clienteNombre}</strong></td>
       <td><strong>${v.producto}</strong><br><small>ID: ${v.idProducto}</small></td>
-      <td>${v.unidad} · ${fmtMoney(v.kilos)} kg @ ${fmtUSD(v.precioVentaUsd)}</td>
+      <td><span class="semaforo semaforo-amarillo">${v.unidad}</span> · ${fmtMoney(v.kilos)} kg @ ${fmtUSD(v.precioVentaUsd)}</td>
       <td><strong>${fmtUSD(v.totalVentaNetoUsd)}</strong><br><small>Abonado (${fmtUSD(totalAbonado)}):<br>${abonosTxt}</small></td>
       <td><span class="semaforo ${Number(v.restaUsd || 0) > 0 ? "semaforo-rojo" : "semaforo-verde"}">${fmtUSD(v.restaUsd)}</span></td>
       <td><small>${devTxt}</small></td>
