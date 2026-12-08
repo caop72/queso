@@ -1,12 +1,36 @@
 const CONFIG = {
   API_URL: "https://script.google.com/macros/s/AKfycbxjVyma7PX1WTBxufZ2b1k4Lia2bKkOQpR4z2tkpESXSWp9AbL-_qBg689uJLSdZ0Oz/exec",
-  STORAGE_KEY: "queso_artesanal_state_v4",
+  STORAGE_KEY: "queso_artesanal_state_v5",
   MEDIDOR_ID: "USR-0002-861",
   MEDIDOR_PIN: "1234"
 };
 
-const DEFAULT_TIPOS_PRODUCTO = ["Queso Duro", "Queso Arepero", "Queso Mozarela"];
-const DEFAULT_UNIDADES_MEDIDA = ["Paño", "Piezas"];
+const DEFAULT_CATALOGO_MERCANCIA = [
+  {
+    id: "rub-duro",
+    nombre: "Queso Duro",
+    unidadesCompra: ["Paño", "Piezas"],
+    unidadesVenta: ["Paño", "Piezas", "kg detallados"],
+    permiteDetallado: true
+  },
+  {
+    id: "rub-arepero",
+    nombre: "Queso Arepero",
+    unidadesCompra: ["Paño", "Piezas"],
+    unidadesVenta: ["Paño", "Piezas", "kg detallados"],
+    permiteDetallado: true
+  },
+  {
+    id: "rub-mozarela",
+    nombre: "Queso Mozarela",
+    unidadesCompra: ["Paño", "Piezas"],
+    unidadesVenta: ["Paño", "Piezas", "kg detallados"],
+    permiteDetallado: true
+  }
+];
+
+const DEFAULT_UNIDADES_COMPRA = ["Paño", "Piezas", "Caja"];
+const DEFAULT_UNIDADES_VENTA = ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"];
 
 const AppState = {
   unlocked: false,
@@ -18,8 +42,9 @@ const AppState = {
     lat: 8.9114,
     lng: -67.3589
   },
-  tiposProducto: [...DEFAULT_TIPOS_PRODUCTO],
-  unidadesMedida: [...DEFAULT_UNIDADES_MEDIDA],
+  catalogoMercancia: JSON.parse(JSON.stringify(DEFAULT_CATALOGO_MERCANCIA)),
+  unidadesCompraCatalogo: [...DEFAULT_UNIDADES_COMPRA],
+  unidadesVentaCatalogo: [...DEFAULT_UNIDADES_VENTA],
   proveedores: [],
   clientes: [],
   compras: [],
@@ -40,11 +65,15 @@ function loadState() {
   } catch (e) {
     console.warn("Error cargando estado local:", e);
   }
-  if (!Array.isArray(AppState.tiposProducto) || AppState.tiposProducto.length === 0) {
-    AppState.tiposProducto = [...DEFAULT_TIPOS_PRODUCTO];
+
+  if (!Array.isArray(AppState.catalogoMercancia) || AppState.catalogoMercancia.length === 0) {
+    AppState.catalogoMercancia = JSON.parse(JSON.stringify(DEFAULT_CATALOGO_MERCANCIA));
   }
-  if (!Array.isArray(AppState.unidadesMedida) || AppState.unidadesMedida.length === 0) {
-    AppState.unidadesMedida = [...DEFAULT_UNIDADES_MEDIDA];
+  if (!Array.isArray(AppState.unidadesCompraCatalogo) || AppState.unidadesCompraCatalogo.length === 0) {
+    AppState.unidadesCompraCatalogo = [...DEFAULT_UNIDADES_COMPRA];
+  }
+  if (!Array.isArray(AppState.unidadesVentaCatalogo) || AppState.unidadesVentaCatalogo.length === 0) {
+    AppState.unidadesVentaCatalogo = [...DEFAULT_UNIDADES_VENTA];
   }
   if (!Array.isArray(AppState.proveedores)) AppState.proveedores = [];
   if (!Array.isArray(AppState.clientes)) AppState.clientes = [];
@@ -94,6 +123,23 @@ function fmtUSD(n) {
 
 function uid(prefix = "id") {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+}
+
+function getNombresRubrosMercancia() {
+  return AppState.catalogoMercancia.map((r) => r.nombre);
+}
+
+function getConfigRubro(nombreRubro) {
+  const limpio = String(nombreRubro || "").trim().toLowerCase();
+  return (
+    AppState.catalogoMercancia.find((r) => r.nombre.toLowerCase() === limpio) || {
+      id: "rub-gen",
+      nombre: nombreRubro || "Producto",
+      unidadesCompra: [...AppState.unidadesCompraCatalogo],
+      unidadesVenta: [...AppState.unidadesVentaCatalogo],
+      permiteDetallado: true
+    }
+  );
 }
 
 function refrescarTimeEstatico() {
@@ -147,9 +193,9 @@ async function apiCall(payload) {
 }
 
 function renderTodo() {
+  if (typeof renderMercancia === "function") renderMercancia();
   if (typeof renderProveedores === "function") renderProveedores();
   if (typeof renderSelectProveedoresCompra === "function") renderSelectProveedoresCompra();
-  if (typeof renderSelectsUnidades === "function") renderSelectsUnidades();
   if (typeof renderCompras === "function") renderCompras();
   if (typeof renderDeposito === "function") renderDeposito();
   if (typeof renderChecklistProductosCliente === "function") renderChecklistProductosCliente();
@@ -167,6 +213,7 @@ function renderTodo() {
 
 function initNavigation() {
   const titles = {
+    mercancia: "Mercancía",
     proveedores: "Proveedores",
     compra: "Compra",
     deposito: "Depósito",
