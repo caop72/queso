@@ -38,7 +38,7 @@ function obtenerPuntosOperativos() {
         telefono: p.telefono || "",
         lat: p.lat,
         lng: p.lng,
-        zona: p.zona || ""
+        referencia: p.ubicacion || ""
       });
     }
   });
@@ -53,7 +53,7 @@ function obtenerPuntosOperativos() {
         telefono: c.telefono || "",
         lat: c.lat,
         lng: c.lng,
-        zona: c.ubicacion || ""
+        referencia: c.ubicacion || ""
       });
     }
   });
@@ -177,6 +177,7 @@ function renderMapa() {
         `<strong>#${index + 1} ${p.nombre}</strong><br>` +
           `Tipo: ${p.tipoEtiqueta}<br>` +
           (p.telefono ? `Tel: ${p.telefono}<br>` : "") +
+          (p.referencia ? `Ref: ${p.referencia}<br>` : "") +
           `Distancia tramo: ~${p.distanciaKm} km`
       )
       .addTo(capaMarcadores);
