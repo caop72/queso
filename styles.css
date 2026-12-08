@@ -610,7 +610,7 @@ button {
 
 .modal-card {
   width: 100%;
-  max-width: 560px;
+  max-width: 580px;
   background: #fff;
   border: 2px solid var(--ink-primary);
   border-radius: 16px;
