@@ -531,6 +531,38 @@ function renderCompras() {
   });
 }
 
+function agregarAbonoAVentaSinDuplicar(venta, monto, fecha, refId = null) {
+  const montoNum = Number(Number(monto || 0).toFixed(2));
+  if (!venta || !Number.isFinite(montoNum) || montoNum <= 0) {
+    return { ok: false, abonadoTotal: 0, restaUsd: Number(venta?.restaUsd || 0) };
+  }
+
+  if (!Array.isArray(venta.abonos)) {
+    venta.abonos = [];
+  }
+
+  if (refId && venta.abonos.some((a) => a.id === refId)) {
+    const abonadoTotal = Number(
+      venta.abonos.reduce((acc, a) => acc + Number(a.monto || 0), 0).toFixed(2)
+    );
+    venta.restaUsd = Number(Math.max(0, Number(venta.totalVentaNetoUsd || 0) - abonadoTotal).toFixed(2));
+    return { ok: false, duplicado: true, abonadoTotal, restaUsd: venta.restaUsd };
+  }
+
+  venta.abonos.push({
+    id: refId || uid("abn"),
+    fecha: fecha || hoyISO(),
+    monto: montoNum
+  });
+
+  const abonadoTotal = Number(
+    venta.abonos.reduce((acc, a) => acc + Number(a.monto || 0), 0).toFixed(2)
+  );
+  venta.restaUsd = Number(Math.max(0, Number(venta.totalVentaNetoUsd || 0) - abonadoTotal).toFixed(2));
+
+  return { ok: true, abonadoTotal, restaUsd: venta.restaUsd };
+}
+
 function initVentaEvents() {
   document.getElementById("vta-cliente")?.addEventListener("change", () => renderProductosYIdsVenta());
   document.getElementById("vta-producto")?.addEventListener("change", () => renderProductosYIdsVenta());
@@ -608,10 +640,12 @@ function initVentaEvents() {
         if (Math.abs(sumaPrev - abonoIngresado) > 0.001) {
           nuevosAbonos =
             abonoIngresado > 0
-              ? [{ id: prevAbonos[0]?.id || uid("abn"), fecha: abonoFecha, monto: abonoIngresado }]
+              ? [{ id: prevAbonos[0]?.id || uid("abn"), fecha: abonoFecha, monto: Number(abonoIngresado.toFixed(2)) }]
               : [];
         }
-        const totalAbonado = nuevosAbonos.reduce((a, b) => a + Number(b.monto || 0), 0);
+        const totalAbonado = Number(
+          nuevosAbonos.reduce((a, b) => a + Number(b.monto || 0), 0).toFixed(2)
+        );
         const restaUsd = Number(Math.max(0, totalVentaNetoUsd - totalAbonado).toFixed(2));
 
         AppState.ventas[idx] = {
@@ -643,8 +677,12 @@ function initVentaEvents() {
     }
 
     const abonos =
-      abonoIngresado > 0 ? [{ id: uid("abn"), fecha: abonoFecha, monto: abonoIngresado }] : [];
-    const totalAbonado = abonos.reduce((a, b) => a + Number(b.monto || 0), 0);
+      abonoIngresado > 0
+        ? [{ id: uid("abn"), fecha: abonoFecha, monto: Number(abonoIngresado.toFixed(2)) }]
+        : [];
+    const totalAbonado = Number(
+      abonos.reduce((a, b) => a + Number(b.monto || 0), 0).toFixed(2)
+    );
     const restaUsd = Number(Math.max(0, totalVentaNetoUsd - totalAbonado).toFixed(2));
     const timeStr = ahoraTimeStr();
 
@@ -721,11 +759,9 @@ function initVentaEvents() {
     const venta = AppState.ventas.find((v) => v.id === ventaId);
     if (!venta || monto <= 0) return;
 
-    if (!Array.isArray(venta.abonos)) venta.abonos = [];
-    venta.abonos.push({ id: uid("abn"), fecha, monto: Number(monto.toFixed(2)) });
-
-    const abonadoTotal = venta.abonos.reduce((a, b) => a + Number(b.monto || 0), 0);
-    venta.restaUsd = Number(Math.max(0, Number(venta.totalVentaNetoUsd || 0) - abonadoTotal).toFixed(2));
+    const idAbono = uid("abn");
+    const resAbono = agregarAbonoAVentaSinDuplicar(venta, monto, fecha, idAbono);
+    if (!resAbono.ok) return;
 
     document.getElementById("modal-abono-venta")?.classList.add("hidden");
     saveState();
@@ -739,8 +775,9 @@ function initVentaEvents() {
         id_operacion: venta.id,
         id_contraparte: venta.clienteId,
         moneda: "USD",
-        monto_moneda: monto,
-        tasa_cambio: 1
+        monto_moneda: Number(monto.toFixed(2)),
+        tasa_cambio: 1,
+        id_abono: idAbono
       }
     });
   });
@@ -890,198 +927,3 @@ function initBalanceGastosEvents() {
     });
   });
 }
-
-function renderBalanceYGastos() {
-  const totalCompras = AppState.compras.reduce((a, b) => a + Number(b.totalUsd || 0), 0);
-  const totalVentas = AppState.ventas.reduce((a, b) => a + Number(b.totalVentaNetoUsd || 0), 0);
-  const totalGastos = AppState.gastos.reduce((a, b) => a + Number(b.monto || 0), 0);
-  const totalReclamos = AppState.reclamos.reduce((a, b) => a + Number(b.monto || 0), 0);
-
-  const balanceNeto = totalVentas - totalCompras - totalGastos - totalReclamos;
-
-  const setTxt = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = fmtMoney(val);
-  };
-
-  setTxt("kpi-ventas", totalVentas);
-  setTxt("kpi-compras", totalCompras);
-  setTxt("kpi-gastos", totalGastos + totalReclamos);
-  setTxt("kpi-balance", balanceNeto);
-
-  const tbody = document.getElementById("gastos-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  AppState.gastos.forEach((g) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${g.fecha}</td>
-      <td>${g.concepto}</td>
-      <td><strong>${fmtUSD(g.monto)}</strong></td>
-      <td style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn-secondary btn-edit-gasto">Editar</button>
-        <button type="button" class="btn-danger-outline btn-del-gasto">Eliminar</button>
-      </td>
-    `;
-    tr.querySelector(".btn-edit-gasto").addEventListener("click", () => setModoEdicionGasto(g));
-    tr.querySelector(".btn-del-gasto").addEventListener("click", async () => {
-      if (confirm("¿Eliminar este gasto?")) {
-        if (gastoEditandoId === g.id) setModoEdicionGasto(null);
-        AppState.gastos = AppState.gastos.filter((x) => x.id !== g.id);
-        saveState();
-        renderTodo();
-        await apiCall({ action: "eliminarGasto", id: g.id });
-      }
-    });
-    tbody.appendChild(tr);
-  });
-}
-
-function setModoEdicionVehiculo(v) {
-  const form = document.getElementById("form-vehiculo");
-  const submitBtn = form?.querySelector('button[type="submit"]');
-  let cancelBtn = document.getElementById("btn-cancel-edit-veh");
-
-  if (!v) {
-    vehiculoEditandoId = null;
-    if (submitBtn) submitBtn.textContent = "Guardar Vehículo y Póliza";
-    cancelBtn?.remove();
-    return;
-  }
-
-  vehiculoEditandoId = v.id;
-  document.getElementById("veh-placa").value = v.placa || "";
-  document.getElementById("veh-marca-modelo").value = v.marcaModelo || "";
-  document.getElementById("veh-aseguradora").value = v.aseguradora || "";
-  document.getElementById("veh-poliza").value = v.poliza || "";
-  document.getElementById("veh-cobertura").value = v.cobertura || "Cobertura Amplia";
-  document.getElementById("veh-vencimiento").value = v.vencimiento || hoyISO();
-  document.getElementById("veh-km").value = v.km ?? 0;
-  document.getElementById("veh-mantenimiento").value = v.mantenimiento || hoyISO();
-
-  if (submitBtn) {
-    submitBtn.textContent = "Actualizar Vehículo y Póliza";
-    if (!cancelBtn && submitBtn.parentElement) {
-      cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.id = "btn-cancel-edit-veh";
-      cancelBtn.className = "btn-ghost";
-      cancelBtn.style.marginLeft = "8px";
-      cancelBtn.textContent = "Cancelar Edición";
-      cancelBtn.addEventListener("click", () => {
-        form.reset();
-        setModoEdicionVehiculo(null);
-      });
-      submitBtn.parentElement.appendChild(cancelBtn);
-    }
-  }
-  document.getElementById("veh-placa")?.focus();
-}
-
-function initVehiculosEvents() {
-  document.getElementById("form-vehiculo")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const placa = document.getElementById("veh-placa").value.trim().toUpperCase();
-    const marcaModelo = document.getElementById("veh-marca-modelo").value.trim();
-    const aseguradora = document.getElementById("veh-aseguradora").value.trim();
-    const poliza = document.getElementById("veh-poliza").value.trim();
-    const cobertura = document.getElementById("veh-cobertura").value;
-    const vencimiento = document.getElementById("veh-vencimiento").value;
-    const km = Number(document.getElementById("veh-km").value || 0);
-    const mantenimiento = document.getElementById("veh-mantenimiento").value;
-
-    if (vehiculoEditandoId) {
-      const idx = AppState.vehiculos.findIndex((x) => x.id === vehiculoEditandoId);
-      if (idx !== -1) {
-        AppState.vehiculos[idx] = {
-          ...AppState.vehiculos[idx],
-          placa,
-          marcaModelo,
-          aseguradora,
-          poliza,
-          cobertura,
-          vencimiento,
-          km,
-          mantenimiento
-        };
-      }
-      e.target.reset();
-      setModoEdicionVehiculo(null);
-      saveState();
-      renderVehiculos();
-      return;
-    }
-
-    const veh = {
-      id: uid("veh"),
-      placa,
-      marcaModelo,
-      aseguradora,
-      poliza,
-      cobertura,
-      vencimiento,
-      km,
-      mantenimiento
-    };
-    AppState.vehiculos.unshift(veh);
-    e.target.reset();
-    saveState();
-    renderVehiculos();
-
-    await apiCall({
-      action: "guardarVehiculo",
-      datos: {
-        alias: placa,
-        tipo: marcaModelo,
-        datos_unidad: marcaModelo,
-        km_actual: km,
-        aseguradora,
-        numero_poliza: poliza,
-        cobertura,
-        vencimiento_poliza: vencimiento,
-        ultimo_mantenimiento: mantenimiento
-      }
-    });
-  });
-}
-
-function renderVehiculos() {
-  const tbody = document.getElementById("vehiculos-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  const hoy = new Date();
-  AppState.vehiculos.forEach((v) => {
-    const venc = new Date(v.vencimiento);
-    const diasRestantes = Math.ceil((venc - hoy) / 86400000);
-    let badgeClass = "semaforo-verde";
-    let estadoPoliza = `Vigente (${diasRestantes}d)`;
-    if (diasRestantes < 0) {
-      badgeClass = "semaforo-rojo";
-      estadoPoliza = `VENCIDA (${Math.abs(diasRestantes)}d)`;
-    } else if (diasRestantes <= 20) {
-      badgeClass = "semaforo-amarillo";
-      estadoPoliza = `Por vencer (${diasRestantes}d)`;
-    }
-
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${v.placa}</strong><br><small>${v.marcaModelo}</small></td>
-      <td>${v.aseguradora}<br><small>Póliza: ${v.poliza}</small></td>
-      <td>${v.cobertura}</td>
-      <td><span class="semaforo ${badgeClass}">${estadoPoliza}</span><br><small>Vence: ${v.vencimiento}</small></td>
-      <td>${Number(v.km).toLocaleString()} km<br><small>Mtto: ${v.mantenimiento}</small></td>
-      <td><button type="button" class="btn-secondary btn-edit-veh">Editar</button></td>
-    `;
-    tr.querySelector(".btn-edit-veh").addEventListener("click", () => setModoEdicionVehiculo(v));
-    tbody.appendChild(tr);
-  });
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  initCompraEvents();
-  initVentaEvents();
-  initBalanceGastosEvents();
-  initVehiculosEvents();
-});
