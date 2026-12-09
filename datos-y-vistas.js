@@ -173,6 +173,66 @@ function renderChecklistRubros(containerId, seleccionados = []) {
   });
 }
 
+window.editarRubroCatalogo = function editarRubroCatalogo(nombreActual) {
+  const item = (AppState.catalogoMercancia || []).find(
+    (r) => String(r.nombre || "").trim().toLowerCase() === String(nombreActual || "").trim().toLowerCase()
+  );
+  if (!item) return;
+
+  const esQuesoDuro = String(item.nombre || "").trim().toLowerCase() === "queso duro";
+  const uCompraActual = esQuesoDuro ? ["Paño"] : (item.unidadesCompra || ["Paño"]);
+  const uVentaActual = item.unidadesVenta || ["Paño", "kg detallados"];
+
+  const nuevoNombre = prompt("Nombre del rubro:", item.nombre);
+  if (nuevoNombre === null) return;
+  const nombreLimpio = nuevoNombre.trim() || item.nombre;
+
+  const compraTxt = prompt(
+    "Unidades de Compra separadas por coma:",
+    esQuesoDuro ? "Paño" : uCompraActual.join(", ")
+  );
+  if (compraTxt === null) return;
+
+  const ventaTxt = prompt(
+    "Unidades de Venta separadas por coma:",
+    uVentaActual.join(", ")
+  );
+  if (ventaTxt === null) return;
+
+  const fracResp = confirm("¿Permitir fraccionamiento / kg detallados?");
+
+  const uCompra = esQuesoDuro
+    ? ["Paño"]
+    : compraTxt.split(",").map((x) => x.trim()).filter(Boolean);
+  const uVenta = ventaTxt.split(",").map((x) => x.trim()).filter(Boolean);
+
+  if (nombreLimpio.toLowerCase() !== String(item.nombre || "").trim().toLowerCase()) {
+    AppState.catalogoMercancia = AppState.catalogoMercancia.filter(
+      (r) => String(r.nombre || "").trim().toLowerCase() !== String(item.nombre || "").trim().toLowerCase()
+    );
+  }
+
+  registrarRubroEnCatalogo(
+    nombreLimpio,
+    uCompra.length ? uCompra : ["Paño"],
+    uVenta.length ? uVenta : ["Paño", "kg detallados"],
+    fracResp
+  );
+};
+
+window.eliminarRubroCatalogo = function eliminarRubroCatalogo(nombreRubro) {
+  const limpio = String(nombreRubro || "").trim();
+  if (!limpio) return;
+  if (!confirm(`¿Eliminar el rubro "${limpio}" del catálogo?`)) return;
+
+  AppState.catalogoMercancia = (AppState.catalogoMercancia || []).filter(
+    (r) => String(r.nombre || "").trim().toLowerCase() !== limpio.toLowerCase()
+  );
+
+  saveState();
+  renderTodo();
+};
+
 window.renderMercancia = function renderMercancia() {
   eliminarBotonesMasProhibidos();
   renderChecklistRubros("prov-productos-checklist");
@@ -192,8 +252,17 @@ window.renderMercancia = function renderMercancia() {
       <td>${uCompra.join(", ")}</td>
       <td>${uVenta.join(", ")}</td>
       <td>${item.permiteDetallado ? "Sí" : "No"}</td>
-      <td></td>
+      <td style="white-space:nowrap;">
+        <button type="button" class="btn-secondary-outline btn-edit-rubro">Editar</button>
+        <button type="button" class="btn-danger-outline btn-del-rubro">Eliminar</button>
+      </td>
     `;
+    tr.querySelector(".btn-edit-rubro")?.addEventListener("click", () => {
+      window.editarRubroCatalogo(item.nombre);
+    });
+    tr.querySelector(".btn-del-rubro")?.addEventListener("click", () => {
+      window.eliminarRubroCatalogo(item.nombre);
+    });
     tbody.appendChild(tr);
   });
 };
