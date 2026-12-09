@@ -293,31 +293,106 @@ function asegurarDatosPruebaSiEstaVacio() {
   }
 }
 
+function eliminarBotonesMasProhibidos() {
+  document.getElementById("btn-cmp-add-unidad")?.remove();
+  document.getElementById("btn-vta-add-unidad")?.remove();
+}
+
 window.obtenerProductosDisponiblesParaCliente = function obtenerProductosDisponiblesParaCliente() {
   const desdeCompras = (AppState.compras || []).map((c) => c.producto).filter(Boolean);
   const desdeCatalogo = getNombresRubrosMercancia();
   return Array.from(new Set([...desdeCompras, ...desdeCatalogo]));
 };
 
-window.abrirModalNuevoRubro = function abrirModalNuevoRubro() {
-  const nombre = prompt("Nombre del nuevo rubro de mercancía (ej: Queso de Mano):");
-  if (!nombre || !nombre.trim()) return;
-  const limpio = nombre.trim();
+function registrarRubroEnCatalogo(nombre, unidadesCompraArr, unidadesVentaArr, permiteDetallado) {
+  const limpio = String(nombre || "").trim();
+  if (!limpio) return;
   const esQuesoDuro = limpio.toLowerCase() === "queso duro";
 
-  const existe = (AppState.catalogoMercancia || []).find(
+  const uCompra = esQuesoDuro
+    ? ["Paño"]
+    : (Array.isArray(unidadesCompraArr) && unidadesCompraArr.length > 0
+      ? unidadesCompraArr
+      : ["Paño"]);
+
+  const uVenta =
+    Array.isArray(unidadesVentaArr) && unidadesVentaArr.length > 0
+      ? unidadesVentaArr
+      : ["Paño", "kg detallados"];
+
+  uCompra.forEach((u) => {
+    if (!AppState.unidadesCompraCatalogo.some((x) => x.toLowerCase() === u.toLowerCase())) {
+      AppState.unidadesCompraCatalogo.push(u);
+    }
+  });
+
+  uVenta.forEach((u) => {
+    if (!AppState.unidadesVentaCatalogo.some((x) => x.toLowerCase() === u.toLowerCase())) {
+      AppState.unidadesVentaCatalogo.push(u);
+    }
+  });
+
+  const idx = (AppState.catalogoMercancia || []).findIndex(
     (r) => String(r.nombre || "").trim().toLowerCase() === limpio.toLowerCase()
   );
-  if (!existe) {
-    AppState.catalogoMercancia.push({
-      nombre: limpio,
-      unidadesCompra: esQuesoDuro ? ["Paño"] : [...(AppState.unidadesCompraCatalogo || ["Paño"])],
-      unidadesVenta: ["Paño", "kg detallados"],
-      permiteDetallado: true
-    });
+
+  const nuevoItem = {
+    nombre: limpio,
+    unidadesCompra: uCompra,
+    unidadesVenta: uVenta,
+    permiteDetallado: Boolean(permiteDetallado)
+  };
+
+  if (idx !== -1) {
+    AppState.catalogoMercancia[idx] = nuevoItem;
+  } else {
+    AppState.catalogoMercancia.push(nuevoItem);
   }
+
   saveState();
   renderTodo();
+}
+
+window.abrirModalNuevoRubro = function abrirModalNuevoRubro() {
+  const modal =
+    document.getElementById("modal-nuevo-rubro") ||
+    document.querySelector('[id*="modal"][id*="rubro"]');
+
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.style.display = "flex";
+    const inputNombre = modal.querySelector('input[type="text"], input:not([type])');
+    if (inputNombre) inputNombre.focus();
+    return;
+  }
+
+  const nombre = prompt("Nombre del nuevo rubro (ej: Queso de Mano):");
+  if (!nombre || !nombre.trim()) return;
+
+  const compraTxt = prompt(
+    'Unidades de Compra separadas por coma (ej: Paño, Caja):',
+    String(nombre).trim().toLowerCase() === "queso duro" ? "Paño" : "Paño, Caja"
+  );
+  if (compraTxt === null) return;
+
+  const ventaTxt = prompt(
+    'Unidades de Venta separadas por coma (ej: Paño, kg detallados, Piezas):',
+    "Paño, kg detallados, Piezas"
+  );
+  if (ventaTxt === null) return;
+
+  const fracResp = confirm("¿Permitir fraccionamiento / kg detallados?");
+
+  const uCompra = compraTxt
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const uVenta = ventaTxt
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  registrarRubroEnCatalogo(nombre.trim(), uCompra, uVenta, fracResp);
 };
 
 function renderChecklistRubros(containerId, seleccionados = []) {
@@ -345,6 +420,7 @@ function renderChecklistRubros(containerId, seleccionados = []) {
 }
 
 window.renderMercancia = function renderMercancia() {
+  eliminarBotonesMasProhibidos();
   renderChecklistRubros("prov-productos-checklist");
   renderChecklistRubros("cli-productos-checklist");
 
@@ -362,6 +438,7 @@ window.renderMercancia = function renderMercancia() {
       <td>${uCompra.join(", ")}</td>
       <td>${uVenta.join(", ")}</td>
       <td>${item.permiteDetallado ? "Sí" : "No"}</td>
+      <td></td>
     `;
     tbody.appendChild(tr);
   });
@@ -516,7 +593,20 @@ window.actualizarMapaYSubvistas = function actualizarMapaYSubvistas() {
 };
 
 function initFormulariosSecundarios() {
-  document.getElementById("btn-prov-add-rubro")?.addEventListener("click", () => {
+  eliminarBotonesMasProhibidos();
+
+  document.getElementById("btn-add-rubro")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    window.abrirModalNuevoRubro();
+  });
+
+  document.getElementById("btn-prov-add-rubro")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    window.abrirModalNuevoRubro();
+  });
+
+  document.getElementById("btn-cli-add-rubro")?.addEventListener("click", (e) => {
+    e.preventDefault();
     window.abrirModalNuevoRubro();
   });
 
@@ -632,6 +722,7 @@ function initFormulariosSecundarios() {
 
 document.addEventListener("DOMContentLoaded", () => {
   asegurarDatosPruebaSiEstaVacio();
+  eliminarBotonesMasProhibidos();
   initFormulariosSecundarios();
   if (typeof renderTodo === "function") {
     renderTodo();
