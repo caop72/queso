@@ -18,7 +18,9 @@
   --shadow: 0 4px 16px rgba(20, 20, 20, 0.08);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -111,15 +113,31 @@ body {
   cursor: pointer;
 }
 
+.key-btn:hover {
+  background: var(--bg-accent-soft);
+}
+
+.key-btn:active {
+  transform: scale(0.98);
+}
+
 .key-primary {
   background: var(--brand-yellow);
   border-color: var(--ink-primary);
   color: var(--brand-ink);
 }
 
+.key-primary:hover {
+  background: var(--brand-yellow-hover);
+}
+
 .key-muted {
   font-size: 16px;
   background: #f2f4f7;
+}
+
+.key-muted:hover {
+  background: #e4e7ec;
 }
 
 .app-shell {
@@ -208,6 +226,12 @@ body {
   margin-top: 8px;
   border-color: var(--border);
   color: var(--ink-secondary);
+}
+
+.nav-btn-lock:hover {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .main-content {
@@ -371,6 +395,10 @@ button {
   background: var(--bg-accent-soft);
   color: var(--ink-primary);
   border: 1.5px solid var(--ink-primary);
+}
+
+.btn-secondary:hover {
+  background: var(--brand-yellow);
 }
 
 .btn-danger-outline {
@@ -623,14 +651,19 @@ button {
   .sidebar {
     position: fixed;
     left: 0;
-    top: 68px;
+    top: 72px;
     bottom: 0;
     z-index: 40;
     transform: translateX(-100%);
     transition: transform 0.2s ease;
+    box-shadow: var(--shadow);
   }
 
   .sidebar.open {
     transform: translateX(0);
+  }
+
+  .main-content {
+    padding: 14px;
   }
 }
