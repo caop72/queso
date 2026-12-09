@@ -1953,16 +1953,25 @@ async function sincronizarDesdeSheets() {
   } catch (_) {}
 }
 
+function ahoraAeropuerto() {
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = String(d.getFullYear()).padStart(4, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const min = String(d.getMinutes()).padStart(2, "0");
+  return `${dd}:${mm}:${yyyy}: ${hh}:${min}`;
+}
+
 function tickRelojEnVivo() {
-  const txt = ahoraTexto();
-  const badge = document.getElementById("cmp-time-badge");
+  const txtAero = ahoraAeropuerto();
+  const txtFull = ahoraTexto();
+  const elAero = document.getElementById("reloj-aeropuerto");
   const inp = document.getElementById("cmp-time");
-  const badgeVta = document.getElementById("vta-time-badge");
   const inpVta = document.getElementById("vta-time");
-  if (badge) badge.textContent = `Time: ${txt}`;
-  if (inp) inp.value = txt;
-  if (badgeVta) badgeVta.textContent = `Time: ${txt}`;
-  if (inpVta) inpVta.value = txt;
+  if (elAero) elAero.textContent = txtAero;
+  if (inp) inp.value = txtFull;
+  if (inpVta) inpVta.value = txtFull;
 }
 
 document.addEventListener("DOMContentLoaded", () => {
