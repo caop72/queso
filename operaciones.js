@@ -1,336 +1,11 @@
-const OperacionMediaDraft = {
+window.OperacionMediaDraft = window.OperacionMediaDraft || {
   fotoVentaBase64: ""
 };
 
-let compraEditandoId = null;
-let ventaEditandoId = null;
-let gastoEditandoId = null;
-let vehiculoEditandoId = null;
-
-const PIN_DEFECTO = "1234";
-
-if (!window.AppState || typeof window.AppState !== "object") {
-  window.AppState = {
-    pinAcceso: PIN_DEFECTO,
-    tasaCambio: 1,
-    coords: { lat: 9.9115, lng: -67.3536 },
-    catalogoMercancia: [
-      {
-        nombre: "Queso Duro",
-        unidadesCompra: ["Paño"],
-        unidadesVenta: ["Paño", "kg detallados"],
-        permiteDetallado: true
-      }
-    ],
-    unidadesCompraCatalogo: ["Paño", "Caja", "Unidad"],
-    unidadesVentaCatalogo: ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"],
-    proveedores: [],
-    compras: [],
-    clientes: [],
-    ventas: [],
-    gastos: [],
-    reclamos: [],
-    vehiculos: [],
-    mensajes: []
-  };
-}
-
-if (typeof window.saveState !== "function") {
-  window.saveState = function saveState() {
-    try {
-      localStorage.setItem("queso_mediador_state_v1", JSON.stringify(window.AppState));
-    } catch (err) {
-      console.warn("No se pudo guardar el estado en localStorage:", err);
-    }
-  };
-}
-
-if (typeof window.loadState !== "function") {
-  window.loadState = function loadState() {
-    try {
-      const raw = localStorage.getItem("queso_mediador_state_v1");
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        window.AppState = {
-          ...window.AppState,
-          ...parsed,
-          catalogoMercancia: Array.isArray(parsed.catalogoMercancia) && parsed.catalogoMercancia.length > 0
-            ? parsed.catalogoMercancia
-            : window.AppState.catalogoMercancia,
-          unidadesCompraCatalogo: Array.isArray(parsed.unidadesCompraCatalogo) && parsed.unidadesCompraCatalogo.length > 0
-            ? parsed.unidadesCompraCatalogo
-            : window.AppState.unidadesCompraCatalogo,
-          unidadesVentaCatalogo: Array.isArray(parsed.unidadesVentaCatalogo) && parsed.unidadesVentaCatalogo.length > 0
-            ? parsed.unidadesVentaCatalogo
-            : window.AppState.unidadesVentaCatalogo,
-          proveedores: Array.isArray(parsed.proveedores) ? parsed.proveedores : [],
-          compras: Array.isArray(parsed.compras) ? parsed.compras : [],
-          clientes: Array.isArray(parsed.clientes) ? parsed.clientes : [],
-          ventas: Array.isArray(parsed.ventas) ? parsed.ventas : [],
-          gastos: Array.isArray(parsed.gastos) ? parsed.gastos : [],
-          reclamos: Array.isArray(parsed.reclamos) ? parsed.reclamos : [],
-          vehiculos: Array.isArray(parsed.vehiculos) ? parsed.vehiculos : [],
-          mensajes: Array.isArray(parsed.mensajes) ? parsed.mensajes : []
-        };
-      }
-    } catch (err) {
-      console.warn("No se pudo leer el estado guardado:", err);
-    }
-  };
-}
-
-if (typeof window.apiCall !== "function") {
-  window.apiCall = async function apiCall(payload) {
-    if (typeof window.backendRequest === "function") {
-      return await window.backendRequest(payload);
-    }
-    return { ok: true, localOnly: true, action: payload?.action || "" };
-  };
-}
-
-if (typeof window.uid !== "function") {
-  window.uid = function uid(prefix = "id") {
-    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-  };
-}
-
-if (typeof window.hoyISO !== "function") {
-  window.hoyISO = function hoyISO() {
-    return new Date().toISOString().slice(0, 10);
-  };
-}
-
-if (typeof window.ahoraISO !== "function") {
-  window.ahoraISO = function ahoraISO() {
-    return new Date().toISOString();
-  };
-}
-
-if (typeof window.ahoraTimeStr !== "function") {
-  window.ahoraTimeStr = function ahoraTimeStr() {
-    const d = new Date();
-    const fecha = d.toLocaleDateString("es-VE");
-    const hora = d.toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" });
-    return `${fecha} ${hora}`;
-  };
-}
-
-if (typeof window.fmtMoney !== "function") {
-  window.fmtMoney = function fmtMoney(val) {
-    const num = Number(val || 0);
-    return (Number.isFinite(num) ? num : 0).toLocaleString("es-VE", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
-  };
-}
-
-if (typeof window.fmtUSD !== "function") {
-  window.fmtUSD = function fmtUSD(val) {
-    return `$${fmtMoney(val)}`;
-  };
-}
-
-if (typeof window.getNombresRubrosMercancia !== "function") {
-  window.getNombresRubrosMercancia = function getNombresRubrosMercancia() {
-    const lista = Array.isArray(window.AppState?.catalogoMercancia)
-      ? window.AppState.catalogoMercancia.map((r) => r.nombre).filter(Boolean)
-      : [];
-    return lista.length > 0 ? lista : ["Queso Duro"];
-  };
-}
-
-if (typeof window.getConfigRubro !== "function") {
-  window.getConfigRubro = function getConfigRubro(nombreProducto) {
-    const limpio = String(nombreProducto || "").trim().toLowerCase();
-    const encontrado = (window.AppState?.catalogoMercancia || []).find(
-      (r) => String(r.nombre || "").trim().toLowerCase() === limpio
-    );
-    if (encontrado) {
-      if (limpio === "queso duro") {
-        return {
-          ...encontrado,
-          unidadesCompra: ["Paño"],
-          permiteDetallado: true
-        };
-      }
-      return encontrado;
-    }
-    if (limpio === "queso duro") {
-      return {
-        nombre: "Queso Duro",
-        unidadesCompra: ["Paño"],
-        unidadesVenta: ["Paño", "kg detallados"],
-        permiteDetallado: true
-      };
-    }
-    return {
-      nombre: nombreProducto || "General",
-      unidadesCompra: [...(window.AppState?.unidadesCompraCatalogo || ["Paño"])],
-      unidadesVenta: [...(window.AppState?.unidadesVentaCatalogo || ["Paño", "kg detallados"])],
-      permiteDetallado: true
-    };
-  };
-}
-
-if (typeof window.refrescarTimeEstatico !== "function") {
-  window.refrescarTimeEstatico = function refrescarTimeEstatico() {
-    const stamp = ahoraTimeStr();
-    const cmpTime = document.getElementById("cmp-time");
-    const vtaTime = document.getElementById("vta-time");
-    const cmpBadge = document.getElementById("compra-time-badge");
-    const vtaBadge = document.getElementById("venta-time-badge");
-    if (cmpTime && !compraEditandoId) cmpTime.value = stamp;
-    if (vtaTime && !ventaEditandoId) vtaTime.value = stamp;
-    if (cmpBadge) cmpBadge.textContent = `Time: ${stamp}`;
-    if (vtaBadge) vtaBadge.textContent = `Time: ${stamp}`;
-  };
-}
-
-function obtenerPinConfigurado() {
-  const pin = String(window.AppState?.pinAcceso || PIN_DEFECTO).trim();
-  return /^\d{4}$/.test(pin) ? pin : PIN_DEFECTO;
-}
-
-function mostrarEstadoLogin(mensaje, esError = false) {
-  const statusEl = document.getElementById("login-status");
-  if (!statusEl) return;
-  statusEl.textContent = mensaje;
-  statusEl.style.color = esError ? "var(--danger, #b42318)" : "var(--ok, #067647)";
-}
-
-function desbloquearApp() {
-  const loginScreen = document.getElementById("login-screen");
-  const appShell = document.getElementById("app-shell");
-  const pinInput = document.getElementById("pin-input");
-
-  if (pinInput) pinInput.value = "";
-  mostrarEstadoLogin("");
-  loginScreen?.classList.add("hidden");
-  appShell?.classList.remove("hidden");
-
-  refrescarTimeEstatico();
-  renderTodo();
-  calcularVistaCompra();
-  calcularVistaVenta();
-}
-
-function bloquearApp() {
-  const loginScreen = document.getElementById("login-screen");
-  const appShell = document.getElementById("app-shell");
-  const pinInput = document.getElementById("pin-input");
-  const sidebar = document.getElementById("sidebar");
-
-  sidebar?.classList.remove("open");
-  appShell?.classList.add("hidden");
-  loginScreen?.classList.remove("hidden");
-  if (pinInput) {
-    pinInput.value = "";
-    pinInput.focus();
-  }
-  mostrarEstadoLogin("");
-}
-
-function validarAccesoPin() {
-  const pinInput = document.getElementById("pin-input");
-  const ingresado = String(pinInput?.value || "").replace(/\D/g, "").slice(0, 4);
-  if (pinInput) pinInput.value = ingresado;
-
-  if (ingresado.length < 4) {
-    mostrarEstadoLogin("Ingrese los 4 dígitos del PIN.", true);
-    pinInput?.focus();
-    return;
-  }
-
-  const pinValido = obtenerPinConfigurado();
-  if (ingresado === pinValido) {
-    desbloquearApp();
-  } else {
-    mostrarEstadoLogin("PIN incorrecto. Intente nuevamente.", true);
-    if (pinInput) {
-      pinInput.value = "";
-      pinInput.focus();
-    }
-  }
-}
-
-function initLoginYNAvegacion() {
-  const pinInput = document.getElementById("pin-input");
-
-  document.querySelectorAll(".keypad .key-btn[data-key]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (!pinInput) return;
-      const digito = String(btn.getAttribute("data-key") || "").replace(/\D/g, "");
-      if (!digito) return;
-      if (pinInput.value.length < 4) {
-        pinInput.value = `${pinInput.value}${digito}`;
-        mostrarEstadoLogin("");
-      }
-    });
-  });
-
-  document.getElementById("btn-clear-pin")?.addEventListener("click", () => {
-    if (!pinInput) return;
-    pinInput.value = "";
-    mostrarEstadoLogin("");
-    pinInput.focus();
-  });
-
-  document.getElementById("btn-login")?.addEventListener("click", (e) => {
-    e.preventDefault();
-    validarAccesoPin();
-  });
-
-  pinInput?.addEventListener("input", () => {
-    pinInput.value = pinInput.value.replace(/\D/g, "").slice(0, 4);
-    mostrarEstadoLogin("");
-  });
-
-  pinInput?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      validarAccesoPin();
-    }
-  });
-
-  document.getElementById("btn-lock-app")?.addEventListener("click", () => {
-    bloquearApp();
-  });
-
-  const toggleBtn = document.getElementById("btn-toggle-nav");
-  const sidebar = document.getElementById("sidebar");
-  toggleBtn?.addEventListener("click", () => {
-    sidebar?.classList.toggle("open");
-  });
-
-  document.querySelectorAll(".nav-list .nav-btn[data-tab]").forEach((navBtn) => {
-    navBtn.addEventListener("click", () => {
-      const tabKey = navBtn.getAttribute("data-tab");
-      if (!tabKey) return;
-
-      document.querySelectorAll(".nav-list .nav-btn[data-tab]").forEach((b) => {
-        b.classList.toggle("active", b === navBtn);
-      });
-
-      document.querySelectorAll(".tab-panel").forEach((panel) => {
-        panel.classList.toggle("active", panel.id === `tab-${tabKey}`);
-      });
-
-      const titleEl = document.getElementById("active-section-title");
-      if (titleEl) {
-        titleEl.textContent = navBtn.textContent.trim();
-      }
-
-      sidebar?.classList.remove("open");
-      refrescarTimeEstatico();
-
-      if (tabKey === "mapa" && window._mapaOperativo && typeof window._mapaOperativo.invalidateSize === "function") {
-        setTimeout(() => window._mapaOperativo.invalidateSize(), 120);
-      }
-    });
-  });
-}
+window.compraEditandoId = window.compraEditandoId ?? null;
+window.ventaEditandoId = window.ventaEditandoId ?? null;
+window.gastoEditandoId = window.gastoEditandoId ?? null;
+window.vehiculoEditandoId = window.vehiculoEditandoId ?? null;
 
 function obtenerTasaCongelada() {
   const tasaActual = Number(
@@ -381,7 +56,7 @@ function renderSelectProveedoresCompra() {
   const prev = selProv.value;
   selProv.innerHTML = "";
 
-  if (AppState.proveedores.length === 0) {
+  if ((AppState.proveedores || []).length === 0) {
     const opt = document.createElement("option");
     opt.value = "";
     opt.textContent = "Registre un proveedor primero";
@@ -409,7 +84,7 @@ function renderProductosDeProveedorCompra(proveedorId, productoPreferido = null)
   const prev = productoPreferido || selProd.value;
   selProd.innerHTML = "";
 
-  const prov = AppState.proveedores.find((p) => p.id === proveedorId);
+  const prov = (AppState.proveedores || []).find((p) => p.id === proveedorId);
   const lista =
     prov && Array.isArray(prov.productos) && prov.productos.length > 0
       ? [...prov.productos]
@@ -484,13 +159,13 @@ function setModoEdicionCompra(cmp) {
   let cancelBtn = document.getElementById("btn-cancel-edit-cmp");
 
   if (!cmp) {
-    compraEditandoId = null;
+    window.compraEditandoId = null;
     if (submitBtn) submitBtn.textContent = "Guardar Compra";
     cancelBtn?.remove();
     return;
   }
 
-  compraEditandoId = cmp.id;
+  window.compraEditandoId = cmp.id;
   const selProv = document.getElementById("cmp-proveedor");
   if (selProv) {
     selProv.value = cmp.proveedorId || "";
@@ -531,7 +206,7 @@ function renderSelectClientesVenta() {
   const prev = selCli.value;
   selCli.innerHTML = "";
 
-  if (AppState.clientes.length === 0) {
+  if ((AppState.clientes || []).length === 0) {
     const opt = document.createElement("option");
     opt.value = "";
     opt.textContent = "Registre un cliente primero";
@@ -586,7 +261,7 @@ function actualizarUnidadesVentaPorProducto(nombreProducto, unidadPreferida = nu
 function renderProductosYIdsVenta(productoPreferido = null, idPreferido = null, unidadPreferida = null) {
   const selProd = document.getElementById("vta-producto");
   const selIdProd = document.getElementById("vta-id-producto");
-  const cli = AppState.clientes.find((c) => c.id === document.getElementById("vta-cliente")?.value);
+  const cli = (AppState.clientes || []).find((c) => c.id === document.getElementById("vta-cliente")?.value);
 
   if (selProd) {
     const prevProd = productoPreferido || selProd.value;
@@ -620,7 +295,7 @@ function renderProductosYIdsVenta(productoPreferido = null, idPreferido = null, 
 
   if (selIdProd) {
     const prodActual = selProd?.value || "";
-    const lotesCoincidentes = AppState.compras.filter(
+    const lotesCoincidentes = (AppState.compras || []).filter(
       (c) => !prodActual || c.producto === prodActual
     );
 
@@ -672,15 +347,15 @@ function setModoEdicionVenta(vta) {
   let cancelBtn = document.getElementById("btn-cancel-edit-vta");
 
   if (!vta) {
-    ventaEditandoId = null;
-    OperacionMediaDraft.fotoVentaBase64 = "";
+    window.ventaEditandoId = null;
+    window.OperacionMediaDraft.fotoVentaBase64 = "";
     if (submitBtn) submitBtn.textContent = "Guardar Venta";
     cancelBtn?.remove();
     return;
   }
 
-  ventaEditandoId = vta.id;
-  OperacionMediaDraft.fotoVentaBase64 = vta.fotoBase64 || "";
+  window.ventaEditandoId = vta.id;
+  window.OperacionMediaDraft.fotoVentaBase64 = vta.fotoBase64 || "";
   document.getElementById("vta-cliente").value = vta.clienteId || "";
   renderProductosYIdsVenta(vta.producto, vta.idProducto, vta.unidad);
   if (vta.time) document.getElementById("vta-time").value = vta.time;
@@ -720,6 +395,8 @@ function setModoEdicionVenta(vta) {
 }
 
 function initCompraEvents() {
+  document.getElementById("btn-cmp-add-unidad")?.remove();
+
   document.getElementById("cmp-proveedor")?.addEventListener("change", (e) => {
     renderProductosDeProveedorCompra(e.target.value);
   });
@@ -728,44 +405,13 @@ function initCompraEvents() {
     actualizarUnidadesCompraPorProducto(e.target.value);
   });
 
-  document.getElementById("btn-cmp-add-rubro")?.addEventListener("click", () => {
-    if (typeof abrirModalNuevoRubro === "function") abrirModalNuevoRubro();
-  });
-
-  document.getElementById("btn-cmp-add-unidad")?.addEventListener("click", () => {
-    const prodActual = document.getElementById("cmp-producto")?.value;
-    if (String(prodActual || "").trim().toLowerCase() === "queso duro") {
-      alert('Para "Queso Duro" la única unidad de compra permitida es "Paño".');
-      actualizarUnidadesCompraPorProducto(prodActual, "Paño");
-      return;
-    }
-
-    const nueva = prompt(`Agregar unidad de compra para "${prodActual}":`);
-    if (!nueva) return;
-    const limpio = nueva.trim();
-    if (!limpio) return;
-
-    if (!AppState.unidadesCompraCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
-      AppState.unidadesCompraCatalogo.push(limpio);
-    }
-    const cfg = AppState.catalogoMercancia.find(
-      (r) => r.nombre.toLowerCase() === String(prodActual || "").toLowerCase()
-    );
-    if (cfg && !cfg.unidadesCompra.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
-      cfg.unidadesCompra.push(limpio);
-    }
-    saveState();
-    actualizarUnidadesCompraPorProducto(prodActual, limpio);
-    if (typeof renderMercancia === "function") renderMercancia();
-  });
-
   ["cmp-cantidad", "cmp-kg-por-pano", "cmp-precio"].forEach((id) => {
     document.getElementById(id)?.addEventListener("input", calcularVistaCompra);
   });
 
   document.getElementById("form-compra")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const prov = AppState.proveedores.find((p) => p.id === document.getElementById("cmp-proveedor")?.value);
+    const prov = (AppState.proveedores || []).find((p) => p.id === document.getElementById("cmp-proveedor")?.value);
     const producto = document.getElementById("cmp-producto")?.value;
     const esQuesoDuro = String(producto || "").trim().toLowerCase() === "queso duro";
     const unidad = esQuesoDuro ? "Paño" : (document.getElementById("cmp-unidad")?.value || "Paño");
@@ -789,8 +435,8 @@ function initCompraEvents() {
     const tasaCongelada = obtenerTasaCongelada();
     const totalBs = Number((totalUsd * tasaCongelada).toFixed(2));
 
-    if (compraEditandoId) {
-      const idx = AppState.compras.findIndex((c) => c.id === compraEditandoId);
+    if (window.compraEditandoId) {
+      const idx = AppState.compras.findIndex((c) => c.id === window.compraEditandoId);
       if (idx !== -1) {
         const anterior = AppState.compras[idx];
         const tasaFija = anterior.tasaCambio ?? tasaCongelada;
@@ -930,7 +576,7 @@ function renderCompras() {
   if (!tbody) return;
   tbody.innerHTML = "";
 
-  AppState.compras.forEach((c) => {
+  (AppState.compras || []).forEach((c) => {
     const detallePano =
       Number(c.kgPorPano || 0) > 0
         ? `${fmtMoney(c.cantidad)} ${c.unidad} × ${fmtMoney(c.kgPorPano)} kg = <strong>${fmtMoney(c.kgTotales)} kg</strong>`
@@ -954,7 +600,7 @@ function renderCompras() {
 
       const idxRespaldo = AppState.compras.findIndex((x) => x.id === c.id);
       const respaldo = idxRespaldo !== -1 ? AppState.compras[idxRespaldo] : null;
-      const eraEdicionActiva = compraEditandoId === c.id;
+      const eraEdicionActiva = window.compraEditandoId === c.id;
 
       if (eraEdicionActiva) {
         document.getElementById("form-compra")?.reset();
@@ -1020,29 +666,10 @@ function agregarAbonoAVentaSinDuplicar(venta, monto, fecha, refId = null, tasaCo
   return { ok: true, idAbono: abonoId, abonadoTotal, restaUsd: venta.restaUsd, tasaCambio: tasaAbono };
 }
 function initVentaEvents() {
+  document.getElementById("btn-vta-add-unidad")?.remove();
+
   document.getElementById("vta-cliente")?.addEventListener("change", () => renderProductosYIdsVenta());
   document.getElementById("vta-producto")?.addEventListener("change", () => renderProductosYIdsVenta());
-
-  document.getElementById("btn-vta-add-unidad")?.addEventListener("click", () => {
-    const prodActual = document.getElementById("vta-producto")?.value;
-    const nueva = prompt(`Agregar unidad de venta para "${prodActual}" (ej: kg detallados, Cartón, Unidades):`);
-    if (!nueva) return;
-    const limpio = nueva.trim();
-    if (!limpio) return;
-
-    if (!AppState.unidadesVentaCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
-      AppState.unidadesVentaCatalogo.push(limpio);
-    }
-    const cfg = AppState.catalogoMercancia.find(
-      (r) => r.nombre.toLowerCase() === String(prodActual || "").toLowerCase()
-    );
-    if (cfg && !cfg.unidadesVenta.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
-      cfg.unidadesVenta.push(limpio);
-    }
-    saveState();
-    actualizarUnidadesVentaPorProducto(prodActual, limpio);
-    if (typeof renderMercancia === "function") renderMercancia();
-  });
 
   ["vta-kilos", "vta-precio", "vta-devolucion-kg", "vta-abono-monto"].forEach((id) => {
     document.getElementById(id)?.addEventListener("input", calcularVistaVenta);
@@ -1051,19 +678,19 @@ function initVentaEvents() {
   document.getElementById("vta-foto")?.addEventListener("change", (e) => {
     const file = e.target.files?.[0];
     if (!file) {
-      OperacionMediaDraft.fotoVentaBase64 = "";
+      window.OperacionMediaDraft.fotoVentaBase64 = "";
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      OperacionMediaDraft.fotoVentaBase64 = String(reader.result || "");
+      window.OperacionMediaDraft.fotoVentaBase64 = String(reader.result || "");
     };
     reader.readAsDataURL(file);
   });
 
   document.getElementById("form-venta")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const cli = AppState.clientes.find((c) => c.id === document.getElementById("vta-cliente")?.value);
+    const cli = (AppState.clientes || []).find((c) => c.id === document.getElementById("vta-cliente")?.value);
     const producto = document.getElementById("vta-producto")?.value;
     const idProducto = document.getElementById("vta-id-producto")?.value || "ID-GEN-001";
     const unidad = document.getElementById("vta-unidad")?.value || "kg detallados";
@@ -1093,8 +720,8 @@ function initVentaEvents() {
       return;
     }
 
-    if (ventaEditandoId) {
-      const idx = AppState.ventas.findIndex((v) => v.id === ventaEditandoId);
+    if (window.ventaEditandoId) {
+      const idx = AppState.ventas.findIndex((v) => v.id === window.ventaEditandoId);
       if (idx !== -1) {
         const anterior = AppState.ventas[idx];
         const tasaFija = anterior.tasaCambio ?? tasaCongelada;
@@ -1141,11 +768,11 @@ function initVentaEvents() {
           restaUsd,
           devolucionKg: mermaRealKg,
           devolucionNota,
-          fotoBase64: OperacionMediaDraft.fotoVentaBase64 || anterior.fotoBase64 || ""
+          fotoBase64: window.OperacionMediaDraft.fotoVentaBase64 || anterior.fotoBase64 || ""
         };
         AppState.ventas[idx] = ventaActualizada;
 
-        OperacionMediaDraft.fotoVentaBase64 = "";
+        window.OperacionMediaDraft.fotoVentaBase64 = "";
         e.target.reset();
         setModoEdicionVenta(null);
         document.getElementById("vta-abono-fecha").value = hoyISO();
@@ -1237,13 +864,13 @@ function initVentaEvents() {
       restaUsd,
       devolucionKg: mermaRealKg,
       devolucionNota,
-      fotoBase64: OperacionMediaDraft.fotoVentaBase64 || "",
+      fotoBase64: window.OperacionMediaDraft.fotoVentaBase64 || "",
       lat: AppState.coords?.lat,
       lng: AppState.coords?.lng
     };
 
     AppState.ventas.unshift(venta);
-    OperacionMediaDraft.fotoVentaBase64 = "";
+    window.OperacionMediaDraft.fotoVentaBase64 = "";
     e.target.reset();
     document.getElementById("vta-abono-fecha").value = hoyISO();
     refrescarTimeEstatico();
@@ -1358,7 +985,7 @@ function renderVentas() {
   if (!tbody) return;
   tbody.innerHTML = "";
 
-  AppState.ventas.forEach((v) => {
+  (AppState.ventas || []).forEach((v) => {
     const abonosLista = Array.isArray(v.abonos) ? v.abonos : [];
     const totalAbonado = abonosLista.reduce((a, b) => a + Number(b.monto || 0), 0);
     const abonosTxt =
@@ -1401,10 +1028,10 @@ function renderVentas() {
 
       const idxRespaldo = AppState.ventas.findIndex((x) => x.id === v.id);
       const respaldo = idxRespaldo !== -1 ? AppState.ventas[idxRespaldo] : null;
-      const eraEdicionActiva = ventaEditandoId === v.id;
+      const eraEdicionActiva = window.ventaEditandoId === v.id;
 
       if (eraEdicionActiva) {
-        OperacionMediaDraft.fotoVentaBase64 = "";
+        window.OperacionMediaDraft.fotoVentaBase64 = "";
         document.getElementById("form-venta")?.reset();
         setModoEdicionVenta(null);
         document.getElementById("vta-abono-fecha").value = hoyISO();
@@ -1438,13 +1065,13 @@ function setModoEdicionGasto(g) {
   let cancelBtn = document.getElementById("btn-cancel-edit-gasto");
 
   if (!g) {
-    gastoEditandoId = null;
+    window.gastoEditandoId = null;
     if (submitBtn) submitBtn.textContent = "Guardar Gasto";
     cancelBtn?.remove();
     return;
   }
 
-  gastoEditandoId = g.id;
+  window.gastoEditandoId = g.id;
   document.getElementById("gasto-concepto").value = g.concepto || "";
   document.getElementById("gasto-monto").value = g.monto ?? "";
   document.getElementById("gasto-fecha").value = g.fecha || hoyISO();
@@ -1480,8 +1107,8 @@ function initBalanceGastosEvents() {
 
     const tasaCongelada = obtenerTasaCongelada();
 
-    if (gastoEditandoId) {
-      const idx = AppState.gastos.findIndex((g) => g.id === gastoEditandoId);
+    if (window.gastoEditandoId) {
+      const idx = AppState.gastos.findIndex((g) => g.id === window.gastoEditandoId);
       if (idx !== -1) {
         const anterior = AppState.gastos[idx];
         const tasaFija = anterior.tasaCambio ?? tasaCongelada;
@@ -1560,7 +1187,7 @@ function renderGastos() {
     tr.querySelector(".btn-del-gst")?.addEventListener("click", () => {
       if (!confirm("¿Eliminar este gasto?")) return;
       AppState.gastos = AppState.gastos.filter((x) => x.id !== g.id);
-      if (gastoEditandoId === g.id) {
+      if (window.gastoEditandoId === g.id) {
         document.getElementById("form-gasto")?.reset();
         setModoEdicionGasto(null);
       }
@@ -1640,36 +1267,13 @@ function renderDepositoYBalance() {
   });
 }
 
-function renderTodo() {
-  renderSelectProveedoresCompra();
-  renderSelectClientesVenta();
-  renderCompras();
-  renderVentas();
-  renderGastos();
-  renderDepositoYBalance();
-
-  if (typeof window.renderMercancia === "function") window.renderMercancia();
-  if (typeof window.renderProveedores === "function") window.renderProveedores();
-  if (typeof window.renderClientes === "function") window.renderClientes();
-  if (typeof window.renderReclamos === "function") window.renderReclamos();
-  if (typeof window.renderVehiculos === "function") window.renderVehiculos();
-  if (typeof window.renderChat === "function") window.renderChat();
-  if (typeof window.actualizarMapaYSubvistas === "function") window.actualizarMapaYSubvistas();
-}
-
 document.addEventListener("DOMContentLoaded", () => {
-  loadState();
-  initLoginYNAvegacion();
+  document.getElementById("btn-cmp-add-unidad")?.remove();
+  document.getElementById("btn-vta-add-unidad")?.remove();
   initCompraEvents();
   initVentaEvents();
   initBalanceGastosEvents();
-
-  const abonoFechaInput = document.getElementById("vta-abono-fecha");
-  const gastoFechaInput = document.getElementById("gasto-fecha");
-  if (abonoFechaInput && !abonoFechaInput.value) abonoFechaInput.value = hoyISO();
-  if (gastoFechaInput && !gastoFechaInput.value) gastoFechaInput.value = hoyISO();
-
-  refrescarTimeEstatico();
-  calcularVistaCompra();
-  calcularVistaVenta();
+  if (typeof renderTodo === "function") {
+    renderTodo();
+  }
 });
