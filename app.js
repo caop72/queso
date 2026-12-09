@@ -1,7 +1,7 @@
 const CONFIG = {
   MEDIDOR_ID: "USR-0002-861",
   MEDIDOR_PIN: "1234",
-  API_URL: "", // Opcional: URL de Web App de Google Apps Script o Worker CORS
+  API_URL: "https://script.google.com/macros/s/AKfycbxjVyma7PX1WTBxufZ2b1k4Lia2bKkOQpR4z2tkpESXSWp9AbL-_qBg689uJLSdZ0Oz/exec", // Opcional: URL de Web App de Google Apps Script o Worker CORS
   STORAGE_KEY: "MEDIADOR_QUESO_STATE_V1",
   DEFAULT_COORDS: { lat: 8.9145, lng: -67.3585 }
 };
