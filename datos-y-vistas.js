@@ -820,6 +820,37 @@ async function sincronizarDesdeSheets() {
     if (!data || !data.state) return;
 
     const st = normalizarEstadoSheets(data.state);
+
+    if (Array.isArray(st.personas) && st.personas.length) {
+      const provs = st.personas
+        .filter((p) => String(p.rol || "").toLowerCase() === "productor")
+        .map((p) => ({
+          id: p.id || uid("prv"),
+          nombreTienda: p.nombre || "",
+          telefono: String(p.telefono || ""),
+          productos: [],
+          zona: p.zonaAuto || p.zona || "",
+          lat: Number(p.lat),
+          lng: Number(p.lng)
+        }));
+
+      const clis = st.personas
+        .filter((p) => String(p.rol || "").toLowerCase() === "comprador")
+        .map((p) => ({
+          id: p.id || uid("cli"),
+          nombreApellidos: p.nombre || "",
+          cedula: p.cedula || "",
+          telefono: String(p.telefono || ""),
+          ubicacion: p.zonaAuto || p.zona || "",
+          productos: [],
+          lat: Number(p.lat),
+          lng: Number(p.lng)
+        }));
+
+      if (provs.length) AppState.proveedores = provs;
+      if (clis.length) AppState.clientes = clis;
+    }
+
     if (Array.isArray(st.proveedores) && st.proveedores.length) AppState.proveedores = st.proveedores;
     if (Array.isArray(st.clientes) && st.clientes.length) AppState.clientes = st.clientes;
     if (Array.isArray(st.catalogoMercancia) && st.catalogoMercancia.length) AppState.catalogoMercancia = st.catalogoMercancia;
