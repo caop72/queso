@@ -92,6 +92,8 @@ let _fotoCompraDataUrl = "";
 let _actividadEnfocadaId = "";
 let _destinoRutaActivo = null;
 let _rubroEditandoNombre = "";
+let _unidadesCompraTemporales = [];
+let _unidadesVentaTemporales = [];
 let _mapaLeaflet = null;
 let _capaMarcadores = null;
 let _lineaRuta = null;
@@ -152,6 +154,18 @@ function getNombresRubrosMercancia() {
   return (window.AppState.catalogoMercancia || [])
     .map((r) => String(r.nombre || "").trim())
     .filter(Boolean);
+}
+
+function normalizarListaUnidades(arr) {
+  const salida = [];
+  (Array.isArray(arr) ? arr : []).forEach((u) => {
+    const limpio = String(u || "").trim();
+    if (!limpio) return;
+    if (!salida.some((x) => x.toLowerCase() === limpio.toLowerCase())) {
+      salida.push(limpio);
+    }
+  });
+  return salida;
 }
 
 function leerColaPendiente() {
@@ -293,13 +307,17 @@ function asegurarCatalogosBase() {
     ];
   }
 
-  if (!Array.isArray(s.unidadesCompraCatalogo) || s.unidadesCompraCatalogo.length === 0) {
-    s.unidadesCompraCatalogo = ["Paño", "Piezas", "Caja", "Unidad"];
-  }
+  s.unidadesCompraCatalogo = normalizarListaUnidades(
+    s.unidadesCompraCatalogo && s.unidadesCompraCatalogo.length
+      ? s.unidadesCompraCatalogo
+      : ["Paño", "Piezas", "Caja", "Unidad"]
+  );
 
-  if (!Array.isArray(s.unidadesVentaCatalogo) || s.unidadesVentaCatalogo.length === 0) {
-    s.unidadesVentaCatalogo = ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"];
-  }
+  s.unidadesVentaCatalogo = normalizarListaUnidades(
+    s.unidadesVentaCatalogo && s.unidadesVentaCatalogo.length
+      ? s.unidadesVentaCatalogo
+      : ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"]
+  );
 
   s.proveedores = Array.isArray(s.proveedores) ? s.proveedores : [];
   s.clientes = Array.isArray(s.clientes) ? s.clientes : [];
@@ -325,26 +343,24 @@ function registrarRubroEnCatalogo(nombre, unidadesCompraArr, unidadesVentaArr, p
 
   const uCompra = esQuesoDuro
     ? ["Paño"]
-    : Array.isArray(unidadesCompraArr) && unidadesCompraArr.length > 0
-      ? unidadesCompraArr
+    : normalizarListaUnidades(unidadesCompraArr).length > 0
+      ? normalizarListaUnidades(unidadesCompraArr)
       : ["Paño"];
 
   const uVenta =
-    Array.isArray(unidadesVentaArr) && unidadesVentaArr.length > 0
-      ? unidadesVentaArr
+    normalizarListaUnidades(unidadesVentaArr).length > 0
+      ? normalizarListaUnidades(unidadesVentaArr)
       : ["Paño", "kg detallados"];
 
-  uCompra.forEach((u) => {
-    if (!AppState.unidadesCompraCatalogo.some((x) => x.toLowerCase() === u.toLowerCase())) {
-      AppState.unidadesCompraCatalogo.push(u);
-    }
-  });
+  AppState.unidadesCompraCatalogo = normalizarListaUnidades([
+    ...(AppState.unidadesCompraCatalogo || []),
+    ...uCompra
+  ]);
 
-  uVenta.forEach((u) => {
-    if (!AppState.unidadesVentaCatalogo.some((x) => x.toLowerCase() === u.toLowerCase())) {
-      AppState.unidadesVentaCatalogo.push(u);
-    }
-  });
+  AppState.unidadesVentaCatalogo = normalizarListaUnidades([
+    ...(AppState.unidadesVentaCatalogo || []),
+    ...uVenta
+  ]);
 
   const idx = (AppState.catalogoMercancia || []).findIndex(
     (r) => String(r.nombre || "").trim().toLowerCase() === limpio.toLowerCase()
@@ -367,27 +383,40 @@ function registrarRubroEnCatalogo(nombre, unidadesCompraArr, unidadesVentaArr, p
   renderTodo();
 }
 
-function poblarChecksModalRubro(selCompra = [], selVenta = [], esQuesoDuro = false) {
+function pintarChecksModalRubro(esQuesoDuro = false) {
   const contCompra = document.getElementById("rubro-checks-compra");
   const contVenta = document.getElementById("rubro-checks-venta");
   if (!contCompra || !contVenta) return;
 
-  const baseCompra = esQuesoDuro
+  const catalogoCompra = AppState.unidadesCompraCatalogo || ["Paño", "Piezas", "Caja", "Unidad"];
+  const catalogoVenta = AppState.unidadesVentaCatalogo || ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"];
+
+  const opcionesCompra = esQuesoDuro
     ? ["Paño"]
-    : Array.from(new Set([...(AppState.unidadesCompraCatalogo || []), ...selCompra]));
-  const baseVenta = Array.from(
-    new Set([...(AppState.unidadesVentaCatalogo || []), ...selVenta])
-  );
+    : normalizarListaUnidades([...catalogoCompra, ..._unidadesCompraTemporales]);
+
+  const opcionesVenta = normalizarListaUnidades([...catalogoVenta, ..._unidadesVentaTemporales]);
 
   contCompra.innerHTML = "";
-  baseCompra.forEach((u) => {
+  opcionesCompra.forEach((u) => {
     const lbl = document.createElement("label");
     lbl.className = "check-pill";
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.value = u;
-    cb.checked = esQuesoDuro ? u === "Paño" : selCompra.includes(u);
+    cb.checked = esQuesoDuro
+      ? u.toLowerCase() === "paño"
+      : _unidadesCompraTemporales.some((x) => x.toLowerCase() === u.toLowerCase());
     cb.disabled = esQuesoDuro;
+    cb.addEventListener("change", () => {
+      if (cb.checked) {
+        _unidadesCompraTemporales = normalizarListaUnidades([..._unidadesCompraTemporales, u]);
+      } else {
+        _unidadesCompraTemporales = _unidadesCompraTemporales.filter(
+          (x) => x.toLowerCase() !== u.toLowerCase()
+        );
+      }
+    });
     const sp = document.createElement("span");
     sp.textContent = u;
     lbl.append(cb, sp);
@@ -395,13 +424,22 @@ function poblarChecksModalRubro(selCompra = [], selVenta = [], esQuesoDuro = fal
   });
 
   contVenta.innerHTML = "";
-  baseVenta.forEach((u) => {
+  opcionesVenta.forEach((u) => {
     const lbl = document.createElement("label");
     lbl.className = "check-pill";
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.value = u;
-    cb.checked = selVenta.includes(u);
+    cb.checked = _unidadesVentaTemporales.some((x) => x.toLowerCase() === u.toLowerCase());
+    cb.addEventListener("change", () => {
+      if (cb.checked) {
+        _unidadesVentaTemporales = normalizarListaUnidades([..._unidadesVentaTemporales, u]);
+      } else {
+        _unidadesVentaTemporales = _unidadesVentaTemporales.filter(
+          (x) => x.toLowerCase() !== u.toLowerCase()
+        );
+      }
+    });
     const sp = document.createElement("span");
     sp.textContent = u;
     lbl.append(cb, sp);
@@ -409,18 +447,68 @@ function poblarChecksModalRubro(selCompra = [], selVenta = [], esQuesoDuro = fal
   });
 }
 
+function agregarUnidadEscritaEnModal(tipo) {
+  const esCompra = tipo === "compra";
+  const inputId = esCompra ? "rubro-nueva-unidad-compra" : "rubro-nueva-unidad-venta";
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+
+  const raw = String(inp.value || "").trim();
+  if (!raw) return;
+
+  const nuevas = raw
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  if (!nuevas.length) return;
+
+  if (esCompra) {
+    AppState.unidadesCompraCatalogo = normalizarListaUnidades([
+      ...(AppState.unidadesCompraCatalogo || []),
+      ...nuevas
+    ]);
+    const esQuesoDuro =
+      String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
+    if (!esQuesoDuro) {
+      _unidadesCompraTemporales = normalizarListaUnidades([..._unidadesCompraTemporales, ...nuevas]);
+    }
+  } else {
+    AppState.unidadesVentaCatalogo = normalizarListaUnidades([
+      ...(AppState.unidadesVentaCatalogo || []),
+      ...nuevas
+    ]);
+    _unidadesVentaTemporales = normalizarListaUnidades([..._unidadesVentaTemporales, ...nuevas]);
+  }
+
+  inp.value = "";
+  const esQuesoDuro =
+    String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
+  pintarChecksModalRubro(esQuesoDuro);
+  inp.focus();
+}
+
 window.abrirModalNuevoRubro = function abrirModalNuevoRubro() {
   _rubroEditandoNombre = "";
+  _unidadesCompraTemporales = ["Paño", "Piezas"];
+  _unidadesVentaTemporales = ["Paño", "Piezas", "kg detallados"];
+
   const modal = document.getElementById("modal-rubro");
   const titulo = document.getElementById("modal-rubro-titulo");
   const inpNombre = document.getElementById("rubro-nombre");
+  const inpUniCmp = document.getElementById("rubro-nueva-unidad-compra");
+  const inpUniVta = document.getElementById("rubro-nueva-unidad-venta");
   const chkFrac = document.getElementById("rubro-fraccionamiento");
 
   if (titulo) titulo.textContent = "Nuevo Rubro";
   if (inpNombre) inpNombre.value = "";
+  if (inpUniCmp) inpUniCmp.value = "";
+  if (inpUniVta) inpUniVta.value = "";
   if (chkFrac) chkFrac.checked = true;
-  poblarChecksModalRubro(["Paño", "Piezas"], ["Paño", "Piezas", "kg detallados"], false);
+
+  pintarChecksModalRubro(false);
   modal?.classList.add("open");
+  inpNombre?.focus();
 };
 
 window.editarRubroCatalogo = function editarRubroCatalogo(nombreActual) {
@@ -431,15 +519,25 @@ window.editarRubroCatalogo = function editarRubroCatalogo(nombreActual) {
 
   _rubroEditandoNombre = item.nombre;
   const esQuesoDuro = String(item.nombre || "").trim().toLowerCase() === "queso duro";
+  _unidadesCompraTemporales = esQuesoDuro
+    ? ["Paño"]
+    : normalizarListaUnidades(item.unidadesCompra || ["Paño"]);
+  _unidadesVentaTemporales = normalizarListaUnidades(item.unidadesVenta || ["Paño", "kg detallados"]);
+
   const modal = document.getElementById("modal-rubro");
   const titulo = document.getElementById("modal-rubro-titulo");
   const inpNombre = document.getElementById("rubro-nombre");
+  const inpUniCmp = document.getElementById("rubro-nueva-unidad-compra");
+  const inpUniVta = document.getElementById("rubro-nueva-unidad-venta");
   const chkFrac = document.getElementById("rubro-fraccionamiento");
 
   if (titulo) titulo.textContent = `Editar Rubro · ${item.nombre}`;
   if (inpNombre) inpNombre.value = item.nombre;
+  if (inpUniCmp) inpUniCmp.value = "";
+  if (inpUniVta) inpUniVta.value = "";
   if (chkFrac) chkFrac.checked = Boolean(item.permiteDetallado);
-  poblarChecksModalRubro(item.unidadesCompra || [], item.unidadesVenta || [], esQuesoDuro);
+
+  pintarChecksModalRubro(esQuesoDuro);
   modal?.classList.add("open");
 };
 
@@ -1474,25 +1572,51 @@ function initNavegacion() {
   });
 }
 
-function initFormulariosSecundarios() {
-  document.getElementById("btn-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
-  document.getElementById("btn-prov-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
-  document.getElementById("btn-cli-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
-  document.getElementById("btn-cmp-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
-
+function configurarEventosModalRubro() {
   document.getElementById("btn-cerrar-rubro")?.addEventListener("click", () => {
     document.getElementById("modal-rubro")?.classList.remove("open");
+  });
+
+  document.getElementById("btn-agregar-unidad-compra")?.addEventListener("click", () => {
+    agregarUnidadEscritaEnModal("compra");
+  });
+
+  document.getElementById("btn-agregar-unidad-venta")?.addEventListener("click", () => {
+    agregarUnidadEscritaEnModal("venta");
+  });
+
+  document.getElementById("rubro-nueva-unidad-compra")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      agregarUnidadEscritaEnModal("compra");
+    }
+  });
+
+  document.getElementById("rubro-nueva-unidad-venta")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      agregarUnidadEscritaEnModal("venta");
+    }
   });
 
   document.getElementById("rubro-nombre")?.addEventListener("input", (e) => {
     const esQuesoDuro = String(e.target.value || "").trim().toLowerCase() === "queso duro";
     if (esQuesoDuro) {
-      poblarChecksModalRubro(["Paño"], ["Paño", "kg detallados"], true);
+      _unidadesCompraTemporales = ["Paño"];
     }
+    pintarChecksModalRubro(esQuesoDuro);
   });
 
   document.getElementById("form-rubro")?.addEventListener("submit", (e) => {
     e.preventDefault();
+
+    if ((document.getElementById("rubro-nueva-unidad-compra")?.value || "").trim()) {
+      agregarUnidadEscritaEnModal("compra");
+    }
+    if ((document.getElementById("rubro-nueva-unidad-venta")?.value || "").trim()) {
+      agregarUnidadEscritaEnModal("venta");
+    }
+
     const nombre = (document.getElementById("rubro-nombre")?.value || "").trim();
     if (!nombre) return;
 
@@ -1520,8 +1644,19 @@ function initFormulariosSecundarios() {
     );
 
     _rubroEditandoNombre = "";
+    _unidadesCompraTemporales = [];
+    _unidadesVentaTemporales = [];
     document.getElementById("modal-rubro")?.classList.remove("open");
   });
+}
+
+function initFormulariosSecundarios() {
+  document.getElementById("btn-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
+  document.getElementById("btn-prov-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
+  document.getElementById("btn-cli-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
+  document.getElementById("btn-cmp-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
+
+  configurarEventosModalRubro();
 
   document.getElementById("form-proveedor")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1888,12 +2023,4 @@ document.addEventListener("DOMContentLoaded", () => {
 
   setInterval(tickRelojEnVivo, 1000);
   window.addEventListener("online", () => {
-    actualizarBadgesRed();
-    procesarColaPendiente();
-  });
-  window.addEventListener("offline", actualizarBadgesRed);
-
-  if (CONFIG.API_URL && navigator.onLine) {
-    procesarColaPendiente().then(() => sincronizarDesdeSheets());
-  }
-});
+    actualizar
