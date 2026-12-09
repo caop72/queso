@@ -427,8 +427,10 @@ function initCompraEvents() {
       if (idx !== -1) {
         const anterior = AppState.compras[idx];
         const tasaFija = anterior.tasaCambio ?? tasaCongelada;
+        const idempotencyKey = anterior.idempotencyKey || anterior.id;
         AppState.compras[idx] = {
           ...anterior,
+          idempotencyKey,
           time: document.getElementById("cmp-time")?.value || anterior.time,
           ubicacion: ubicacionStr,
           proveedorId: prov.id,
@@ -454,8 +456,12 @@ function initCompraEvents() {
     }
 
     const timeStr = ahoraTimeStr();
+    const compraId = uid("lot");
+    if (AppState.compras.some((c) => c.id === compraId || c.idempotencyKey === compraId)) return;
+
     const compra = {
-      id: uid("lot"),
+      id: compraId,
+      idempotencyKey: compraId,
       time: timeStr,
       fecha: hoyISO(),
       ubicacion: ubicacionStr,
@@ -486,7 +492,10 @@ function initCompraEvents() {
 
     await apiCall({
       action: "registrarCompra",
+      idempotency_key: compra.idempotencyKey,
       datos: {
+        id_compra: compra.id,
+        idempotency_key: compra.idempotencyKey,
         fecha_hora: ahoraISO(),
         id_productor: prov.id,
         nombre_productor: prov.nombreTienda,
@@ -500,6 +509,7 @@ function initCompraEvents() {
         lng: AppState.coords?.lng,
         notas: JSON.stringify({
           id_lote_producto: compra.id,
+          idempotencyKey: compra.idempotencyKey,
           unidad,
           cantidad,
           kgPorPano,
@@ -561,7 +571,7 @@ function agregarAbonoAVentaSinDuplicar(venta, monto, fecha, refId = null, tasaCo
     venta.abonos = [];
   }
 
-  if (refId && venta.abonos.some((a) => a.id === refId)) {
+  if (refId && venta.abonos.some((a) => a.id === refId || a.idempotencyKey === refId)) {
     const abonadoTotal = Number(
       venta.abonos.reduce((acc, a) => acc + Number(a.monto || 0), 0).toFixed(2)
     );
@@ -569,9 +579,11 @@ function agregarAbonoAVentaSinDuplicar(venta, monto, fecha, refId = null, tasaCo
     return { ok: false, duplicado: true, abonadoTotal, restaUsd: venta.restaUsd };
   }
 
+  const abonoId = refId || uid("abn");
   const tasaAbono = tasaCongelada ?? venta.tasaCambio ?? obtenerTasaCongelada();
   venta.abonos.push({
-    id: refId || uid("abn"),
+    id: abonoId,
+    idempotencyKey: abonoId,
     fecha: fecha || hoyISO(),
     monto: montoNum,
     tasaCambio: tasaAbono,
@@ -583,7 +595,7 @@ function agregarAbonoAVentaSinDuplicar(venta, monto, fecha, refId = null, tasaCo
   );
   venta.restaUsd = Number(Math.max(0, Number(venta.totalVentaNetoUsd || 0) - abonadoTotal).toFixed(2));
 
-  return { ok: true, abonadoTotal, restaUsd: venta.restaUsd, tasaCambio: tasaAbono };
+  return { ok: true, idAbono, abonadoTotal, restaUsd: venta.restaUsd, tasaCambio: tasaAbono };
 }
 
 function initVentaEvents() {
@@ -659,15 +671,18 @@ function initVentaEvents() {
       if (idx !== -1) {
         const anterior = AppState.ventas[idx];
         const tasaFija = anterior.tasaCambio ?? tasaCongelada;
+        const idempotencyKey = anterior.idempotencyKey || anterior.id;
         const prevAbonos = Array.isArray(anterior.abonos) ? anterior.abonos : [];
         const sumaPrev = prevAbonos.reduce((a, b) => a + Number(b.monto || 0), 0);
         let nuevosAbonos = prevAbonos;
         if (Math.abs(sumaPrev - abonoIngresado) > 0.001) {
           const montoFijo = Number(abonoIngresado.toFixed(2));
+          const abonoId = prevAbonos[0]?.id || uid("abn");
           nuevosAbonos =
             montoFijo > 0
               ? [{
-                  id: prevAbonos[0]?.id || uid("abn"),
+                  id: abonoId,
+                  idempotencyKey: prevAbonos[0]?.idempotencyKey || abonoId,
                   fecha: abonoFecha,
                   monto: montoFijo,
                   tasaCambio: prevAbonos[0]?.tasaCambio ?? tasaFija,
@@ -682,6 +697,7 @@ function initVentaEvents() {
 
         AppState.ventas[idx] = {
           ...anterior,
+          idempotencyKey,
           time: document.getElementById("vta-time")?.value || anterior.time,
           clienteId: cli.id,
           clienteNombre: cli.nombreApellidos,
@@ -710,11 +726,16 @@ function initVentaEvents() {
       return;
     }
 
+    const ventaId = uid("vta");
+    if (AppState.ventas.some((v) => v.id === ventaId || v.idempotencyKey === ventaId)) return;
+
     const montoAbonoFijo = Number(abonoIngresado.toFixed(2));
+    const abonoInicialId = uid("abn");
     const abonos =
       montoAbonoFijo > 0
         ? [{
-            id: uid("abn"),
+            id: abonoInicialId,
+            idempotencyKey: abonoInicialId,
             fecha: abonoFecha,
             monto: montoAbonoFijo,
             tasaCambio: tasaCongelada,
@@ -728,7 +749,8 @@ function initVentaEvents() {
     const timeStr = ahoraTimeStr();
 
     const venta = {
-      id: uid("vta"),
+      id: ventaId,
+      idempotencyKey: ventaId,
       time: timeStr,
       fecha: hoyISO(),
       clienteId: cli.id,
@@ -761,9 +783,11 @@ function initVentaEvents() {
 
     await apiCall({
       action: "registrarVentaYDespacho",
+      idempotency_key: venta.idempotencyKey,
       datos: {
         fecha_hora: ahoraISO(),
         id_orden_despacho: venta.id,
+        idempotency_key: venta.idempotencyKey,
         id_comprador: cli.id,
         nombre_comprador: cli.nombreApellidos,
         variedad: producto,
@@ -777,6 +801,7 @@ function initVentaEvents() {
         lng: AppState.coords?.lng,
         notas: JSON.stringify({
           idProducto,
+          idempotencyKey: venta.idempotencyKey,
           unidad,
           kilosBrutos: kilos,
           devolucionKg,
@@ -814,6 +839,7 @@ function initVentaEvents() {
 
     await apiCall({
       action: "registrarAbono",
+      idempotency_key: idAbono,
       datos: {
         fecha_hora: fecha,
         tipo_movimiento: "cobro_venta",
@@ -822,7 +848,8 @@ function initVentaEvents() {
         moneda: "USD",
         monto_moneda: Number(monto.toFixed(2)),
         tasa_cambio: resAbono.tasaCambio,
-        id_abono: idAbono
+        id_abono: idAbono,
+        idempotency_key: idAbono
       }
     });
   });
@@ -946,8 +973,10 @@ function initBalanceGastosEvents() {
       if (idx !== -1) {
         const anterior = AppState.gastos[idx];
         const tasaFija = anterior.tasaCambio ?? tasaCongelada;
+        const idempotencyKey = anterior.idempotencyKey || anterior.id;
         AppState.gastos[idx] = {
           ...anterior,
+          idempotencyKey,
           concepto,
           monto,
           fecha,
@@ -963,8 +992,12 @@ function initBalanceGastosEvents() {
       return;
     }
 
+    const gastoId = uid("gst");
+    if (AppState.gastos.some((g) => g.id === gastoId || g.idempotencyKey === gastoId)) return;
+
     const item = {
-      id: uid("gst"),
+      id: gastoId,
+      idempotencyKey: gastoId,
       concepto,
       monto,
       fecha,
@@ -979,7 +1012,10 @@ function initBalanceGastosEvents() {
 
     await apiCall({
       action: "registrarGasto",
+      idempotency_key: item.idempotencyKey,
       datos: {
+        id_gasto: item.id,
+        idempotency_key: item.idempotencyKey,
         fecha_hora: fecha,
         categoria: "operativo",
         descripcion: concepto,
