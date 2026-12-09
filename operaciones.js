@@ -7,6 +7,16 @@ let ventaEditandoId = null;
 let gastoEditandoId = null;
 let vehiculoEditandoId = null;
 
+function obtenerTasaCongelada() {
+  const tasaActual = Number(
+    window.AppState?.tasaCambio ??
+    window.AppState?.tasaBcv ??
+    window.AppState?.tasa ??
+    1
+  );
+  return Number.isFinite(tasaActual) && tasaActual > 0 ? Number(tasaActual.toFixed(4)) : 1;
+}
+
 function renderSelectProveedoresCompra() {
   const selProv = document.getElementById("cmp-proveedor");
   if (!selProv) return;
@@ -409,11 +419,14 @@ function initCompraEvents() {
     const kgTotales = kgPorPano > 0 ? Number((cantidad * kgPorPano).toFixed(2)) : cantidad;
     const baseCobro = kgPorPano > 0 ? kgTotales : cantidad;
     const totalUsd = Number((baseCobro * precioCompraUsd).toFixed(2));
+    const tasaCongelada = obtenerTasaCongelada();
+    const totalBs = Number((totalUsd * tasaCongelada).toFixed(2));
 
     if (compraEditandoId) {
       const idx = AppState.compras.findIndex((c) => c.id === compraEditandoId);
       if (idx !== -1) {
         const anterior = AppState.compras[idx];
+        const tasaFija = anterior.tasaCambio ?? tasaCongelada;
         AppState.compras[idx] = {
           ...anterior,
           time: document.getElementById("cmp-time")?.value || anterior.time,
@@ -426,7 +439,9 @@ function initCompraEvents() {
           kgPorPano,
           kgTotales,
           precioCompraUsd,
-          totalUsd
+          totalUsd,
+          tasaCambio: tasaFija,
+          totalBs: Number((totalUsd * tasaFija).toFixed(2))
         };
       }
       e.target.reset();
@@ -454,7 +469,9 @@ function initCompraEvents() {
       kgPorPano,
       kgTotales,
       precioCompraUsd,
-      totalUsd
+      totalUsd,
+      tasaCambio: tasaCongelada,
+      totalBs
     };
 
     prov.lat = AppState.coords?.lat;
@@ -477,7 +494,8 @@ function initCompraEvents() {
         kilos: kgTotales,
         precio_unitario: precioCompraUsd,
         moneda: "USD",
-        tasa_cambio: 1,
+        tasa_cambio: tasaCongelada,
+        monto_bs: totalBs,
         lat: AppState.coords?.lat,
         lng: AppState.coords?.lng,
         notas: JSON.stringify({
@@ -486,6 +504,8 @@ function initCompraEvents() {
           cantidad,
           kgPorPano,
           kgTotales,
+          tasaCambio: tasaCongelada,
+          totalBs,
           time: timeStr,
           ubicacion: ubicacionStr
         })
@@ -531,7 +551,7 @@ function renderCompras() {
   });
 }
 
-function agregarAbonoAVentaSinDuplicar(venta, monto, fecha, refId = null) {
+function agregarAbonoAVentaSinDuplicar(venta, monto, fecha, refId = null, tasaCongelada = null) {
   const montoNum = Number(Number(monto || 0).toFixed(2));
   if (!venta || !Number.isFinite(montoNum) || montoNum <= 0) {
     return { ok: false, abonadoTotal: 0, restaUsd: Number(venta?.restaUsd || 0) };
@@ -549,10 +569,13 @@ function agregarAbonoAVentaSinDuplicar(venta, monto, fecha, refId = null) {
     return { ok: false, duplicado: true, abonadoTotal, restaUsd: venta.restaUsd };
   }
 
+  const tasaAbono = tasaCongelada ?? venta.tasaCambio ?? obtenerTasaCongelada();
   venta.abonos.push({
     id: refId || uid("abn"),
     fecha: fecha || hoyISO(),
-    monto: montoNum
+    monto: montoNum,
+    tasaCambio: tasaAbono,
+    montoBs: Number((montoNum * tasaAbono).toFixed(2))
   });
 
   const abonadoTotal = Number(
@@ -560,7 +583,7 @@ function agregarAbonoAVentaSinDuplicar(venta, monto, fecha, refId = null) {
   );
   venta.restaUsd = Number(Math.max(0, Number(venta.totalVentaNetoUsd || 0) - abonadoTotal).toFixed(2));
 
-  return { ok: true, abonadoTotal, restaUsd: venta.restaUsd };
+  return { ok: true, abonadoTotal, restaUsd: venta.restaUsd, tasaCambio: tasaAbono };
 }
 
 function initVentaEvents() {
@@ -629,18 +652,27 @@ function initVentaEvents() {
 
     const kilosNetos = Math.max(0, kilos - devolucionKg);
     const totalVentaNetoUsd = Number((kilosNetos * precioVentaUsd).toFixed(2));
+    const tasaCongelada = obtenerTasaCongelada();
 
     if (ventaEditandoId) {
       const idx = AppState.ventas.findIndex((v) => v.id === ventaEditandoId);
       if (idx !== -1) {
         const anterior = AppState.ventas[idx];
+        const tasaFija = anterior.tasaCambio ?? tasaCongelada;
         const prevAbonos = Array.isArray(anterior.abonos) ? anterior.abonos : [];
         const sumaPrev = prevAbonos.reduce((a, b) => a + Number(b.monto || 0), 0);
         let nuevosAbonos = prevAbonos;
         if (Math.abs(sumaPrev - abonoIngresado) > 0.001) {
+          const montoFijo = Number(abonoIngresado.toFixed(2));
           nuevosAbonos =
-            abonoIngresado > 0
-              ? [{ id: prevAbonos[0]?.id || uid("abn"), fecha: abonoFecha, monto: Number(abonoIngresado.toFixed(2)) }]
+            montoFijo > 0
+              ? [{
+                  id: prevAbonos[0]?.id || uid("abn"),
+                  fecha: abonoFecha,
+                  monto: montoFijo,
+                  tasaCambio: prevAbonos[0]?.tasaCambio ?? tasaFija,
+                  montoBs: Number((montoFijo * (prevAbonos[0]?.tasaCambio ?? tasaFija)).toFixed(2))
+                }]
               : [];
         }
         const totalAbonado = Number(
@@ -659,6 +691,8 @@ function initVentaEvents() {
           kilos,
           precioVentaUsd,
           totalVentaNetoUsd,
+          tasaCambio: tasaFija,
+          totalVentaNetoBs: Number((totalVentaNetoUsd * tasaFija).toFixed(2)),
           abonos: nuevosAbonos,
           restaUsd,
           devolucionKg,
@@ -676,9 +710,16 @@ function initVentaEvents() {
       return;
     }
 
+    const montoAbonoFijo = Number(abonoIngresado.toFixed(2));
     const abonos =
-      abonoIngresado > 0
-        ? [{ id: uid("abn"), fecha: abonoFecha, monto: Number(abonoIngresado.toFixed(2)) }]
+      montoAbonoFijo > 0
+        ? [{
+            id: uid("abn"),
+            fecha: abonoFecha,
+            monto: montoAbonoFijo,
+            tasaCambio: tasaCongelada,
+            montoBs: Number((montoAbonoFijo * tasaCongelada).toFixed(2))
+          }]
         : [];
     const totalAbonado = Number(
       abonos.reduce((a, b) => a + Number(b.monto || 0), 0).toFixed(2)
@@ -698,6 +739,8 @@ function initVentaEvents() {
       kilos,
       precioVentaUsd,
       totalVentaNetoUsd,
+      tasaCambio: tasaCongelada,
+      totalVentaNetoBs: Number((totalVentaNetoUsd * tasaCongelada).toFixed(2)),
       abonos,
       restaUsd,
       devolucionKg,
@@ -727,7 +770,7 @@ function initVentaEvents() {
         kilos: kilosNetos,
         precio_unitario: precioVentaUsd,
         moneda: "USD",
-        tasa_cambio: 1,
+        tasa_cambio: tasaCongelada,
         monto_cobrado_usd: totalAbonado,
         foto_factura: venta.fotoBase64,
         lat: AppState.coords?.lat,
@@ -738,6 +781,7 @@ function initVentaEvents() {
           kilosBrutos: kilos,
           devolucionKg,
           devolucionNota,
+          tasaCambio: tasaCongelada,
           abonos,
           restaUsd,
           time: timeStr
@@ -760,7 +804,8 @@ function initVentaEvents() {
     if (!venta || monto <= 0) return;
 
     const idAbono = uid("abn");
-    const resAbono = agregarAbonoAVentaSinDuplicar(venta, monto, fecha, idAbono);
+    const tasaCongelada = obtenerTasaCongelada();
+    const resAbono = agregarAbonoAVentaSinDuplicar(venta, monto, fecha, idAbono, tasaCongelada);
     if (!resAbono.ok) return;
 
     document.getElementById("modal-abono-venta")?.classList.add("hidden");
@@ -776,7 +821,7 @@ function initVentaEvents() {
         id_contraparte: venta.clienteId,
         moneda: "USD",
         monto_moneda: Number(monto.toFixed(2)),
-        tasa_cambio: 1,
+        tasa_cambio: resAbono.tasaCambio,
         id_abono: idAbono
       }
     });
@@ -894,10 +939,21 @@ function initBalanceGastosEvents() {
 
     if (!concepto || monto <= 0) return;
 
+    const tasaCongelada = obtenerTasaCongelada();
+
     if (gastoEditandoId) {
       const idx = AppState.gastos.findIndex((g) => g.id === gastoEditandoId);
       if (idx !== -1) {
-        AppState.gastos[idx] = { ...AppState.gastos[idx], concepto, monto, fecha };
+        const anterior = AppState.gastos[idx];
+        const tasaFija = anterior.tasaCambio ?? tasaCongelada;
+        AppState.gastos[idx] = {
+          ...anterior,
+          concepto,
+          monto,
+          fecha,
+          tasaCambio: tasaFija,
+          montoBs: Number((monto * tasaFija).toFixed(2))
+        };
       }
       e.target.reset();
       setModoEdicionGasto(null);
@@ -907,7 +963,14 @@ function initBalanceGastosEvents() {
       return;
     }
 
-    const item = { id: uid("gst"), concepto, monto, fecha };
+    const item = {
+      id: uid("gst"),
+      concepto,
+      monto,
+      fecha,
+      tasaCambio: tasaCongelada,
+      montoBs: Number((monto * tasaCongelada).toFixed(2))
+    };
     AppState.gastos.unshift(item);
     e.target.reset();
     document.getElementById("gasto-fecha").value = hoyISO();
@@ -922,7 +985,8 @@ function initBalanceGastosEvents() {
         descripcion: concepto,
         moneda: "USD",
         monto_moneda: monto,
-        tasa_cambio: 1
+        tasa_cambio: tasaCongelada,
+        monto_bs: item.montoBs
       }
     });
   });
