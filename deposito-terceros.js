@@ -1,706 +1,640 @@
-let rubroEditandoId = null;
-let proveedorEditandoId = null;
-let clienteEditandoId = null;
+/**
+ * ============================================================================
+ * DEPOSITO-TERCEROS.JS — RUBROS, PADRÓN, ADSCRIPCIÓN, CARRITO Y DEPÓSITO
+ * ============================================================================
+ */
+'use strict';
 
-function renderCheckboxesUnidadesModal(seleccionCompra = null, seleccionVenta = null) {
-  const boxCompra = document.getElementById("merc-unidades-compra-box");
-  const boxVenta = document.getElementById("merc-unidades-venta-box");
-
-  if (boxCompra) {
-    const prevChecked =
-      seleccionCompra !== null
-        ? new Set(seleccionCompra)
-        : new Set(
-            Array.from(boxCompra.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
-          );
-    boxCompra.innerHTML = "";
-    AppState.unidadesCompraCatalogo.forEach((u, idx) => {
-      const checked = prevChecked.size > 0 ? prevChecked.has(u) : idx === 0;
-      const lbl = document.createElement("label");
-      lbl.className = "check-pill";
-      lbl.innerHTML = `<input type="checkbox" name="merc-u-compra" value="${u}" ${checked ? "checked" : ""} /> <span>${u}</span>`;
-      boxCompra.appendChild(lbl);
-    });
+// ============================================================================
+// 1. CATÁLOGO UNIVERSAL DE RUBROS (BASE PARA CARRITO, DEPÓSITO Y AGENTE IA)
+// ============================================================================
+function guardarRubroCatalogo(datosRubro = {}) {
+  const nombre = String(datosRubro.nombre || '').trim();
+  if (!nombre) {
+    mostrarNotificacion('Indica el nombre del rubro o producto.', 'error');
+    return null;
   }
 
-  if (boxVenta) {
-    const prevChecked =
-      seleccionVenta !== null
-        ? new Set(seleccionVenta)
-        : new Set(
-            Array.from(boxVenta.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
-          );
-    boxVenta.innerHTML = "";
-    AppState.unidadesVentaCatalogo.forEach((u, idx) => {
-      const checked = prevChecked.size > 0 ? prevChecked.has(u) : idx === 0 || u === "kg detallados";
-      const lbl = document.createElement("label");
-      lbl.className = "check-pill";
-      lbl.innerHTML = `<input type="checkbox" name="merc-u-venta" value="${u}" ${checked ? "checked" : ""} /> <span>${u}</span>`;
-      boxVenta.appendChild(lbl);
-    });
-  }
-}
+  const existenteIdx = datosRubro.id
+    ? AppState.catalogoRubros.findIndex((r) => r.id === datosRubro.id)
+    : -1;
 
-function abrirModalNuevoRubro() {
-  rubroEditandoId = null;
-  const modal = document.getElementById("modal-mercancia");
-  const form = document.getElementById("form-modal-mercancia");
-  const titulo = document.getElementById("modal-mercancia-title");
-  if (titulo) titulo.textContent = "Configurar Nuevo Rubro de Mercancía";
-  if (form) form.reset();
-
-  const chkDet = document.getElementById("merc-permite-detallado");
-  if (chkDet) chkDet.checked = true;
-
-  renderCheckboxesUnidadesModal([], []);
-  modal?.classList.remove("hidden");
-  document.getElementById("merc-nombre")?.focus();
-}
-
-function abrirModalEditarRubro(rubId) {
-  const rub = AppState.catalogoMercancia.find((r) => r.id === rubId);
-  if (!rub) return;
-
-  rubroEditandoId = rub.id;
-  const modal = document.getElementById("modal-mercancia");
-  const titulo = document.getElementById("modal-mercancia-title");
-  const nombreInput = document.getElementById("merc-nombre");
-  const chkDet = document.getElementById("merc-permite-detallado");
-
-  if (titulo) titulo.textContent = `Modificar Rubro: ${rub.nombre}`;
-  if (nombreInput) nombreInput.value = rub.nombre || "";
-  if (chkDet) chkDet.checked = Boolean(rub.permiteDetallado);
-
-  renderCheckboxesUnidadesModal(rub.unidadesCompra || [], rub.unidadesVenta || []);
-  modal?.classList.remove("hidden");
-  nombreInput?.focus();
-}
-
-function propagarNombreRubroActualizado(nombreAnterior, nombreNuevo) {
-  if (!nombreAnterior || !nombreNuevo || nombreAnterior === nombreNuevo) return;
-
-  AppState.proveedores.forEach((p) => {
-    if (Array.isArray(p.productos)) {
-      p.productos = p.productos.map((pr) => (pr === nombreAnterior ? nombreNuevo : pr));
-    }
-  });
-
-  AppState.clientes.forEach((c) => {
-    if (Array.isArray(c.productos)) {
-      c.productos = c.productos.map((pr) => (pr === nombreAnterior ? nombreNuevo : pr));
-    }
-  });
-
-  AppState.compras.forEach((c) => {
-    if (c.producto === nombreAnterior) c.producto = nombreNuevo;
-  });
-
-  AppState.ventas.forEach((v) => {
-    if (v.producto === nombreAnterior) v.producto = nombreNuevo;
-  });
-}
-
-function initMercanciaEvents() {
-  document.getElementById("btn-abrir-modal-mercancia")?.addEventListener("click", abrirModalNuevoRubro);
-  document.getElementById("btn-close-modal-mercancia")?.addEventListener("click", () => {
-    rubroEditandoId = null;
-    document.getElementById("modal-mercancia")?.classList.add("hidden");
-  });
-
-  document.getElementById("btn-modal-add-unidad-compra")?.addEventListener("click", () => {
-    const nueva = prompt("Nueva unidad para Compra (ej: Caja, Saco, Paño, Piezas):");
-    if (!nueva) return;
-    const limpio = nueva.trim();
-    if (!limpio) return;
-    if (!AppState.unidadesCompraCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
-      AppState.unidadesCompraCatalogo.push(limpio);
-      saveState();
-    }
-    const actuales = Array.from(document.querySelectorAll('input[name="merc-u-compra"]:checked')).map((cb) => cb.value);
-    actuales.push(limpio);
-    renderCheckboxesUnidadesModal(actuales, null);
-  });
-
-  document.getElementById("btn-modal-add-unidad-venta")?.addEventListener("click", () => {
-    const nueva = prompt("Nueva unidad para Venta (ej: Cartón, Unidades, kg detallados, Paño):");
-    if (!nueva) return;
-    const limpio = nueva.trim();
-    if (!limpio) return;
-    if (!AppState.unidadesVentaCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
-      AppState.unidadesVentaCatalogo.push(limpio);
-      saveState();
-    }
-    const actuales = Array.from(document.querySelectorAll('input[name="merc-u-venta"]:checked')).map((cb) => cb.value);
-    actuales.push(limpio);
-    renderCheckboxesUnidadesModal(null, actuales);
-  });
-
-  document.getElementById("form-modal-mercancia")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const nombre = (document.getElementById("merc-nombre")?.value || "").trim();
-    if (!nombre) return;
-
-    const unidadesCompra = Array.from(
-      document.querySelectorAll('input[name="merc-u-compra"]:checked')
-    ).map((cb) => cb.value);
-
-    const unidadesVenta = Array.from(
-      document.querySelectorAll('input[name="merc-u-venta"]:checked')
-    ).map((cb) => cb.value);
-
-    const permiteDetallado = Boolean(document.getElementById("merc-permite-detallado")?.checked);
-
-    const finalCompra = unidadesCompra.length > 0 ? unidadesCompra : [AppState.unidadesCompraCatalogo[0]];
-    const finalVenta = unidadesVenta.length > 0 ? unidadesVenta : [AppState.unidadesVentaCatalogo[0]];
-
-    if (permiteDetallado && !finalVenta.includes("kg detallados")) {
-      finalVenta.push("kg detallados");
-    }
-
-    const objetivo = rubroEditandoId
-      ? AppState.catalogoMercancia.find((r) => r.id === rubroEditandoId)
-      : AppState.catalogoMercancia.find((r) => r.nombre.toLowerCase() === nombre.toLowerCase());
-
-    if (objetivo) {
-      const nombreAnterior = objetivo.nombre;
-      objetivo.nombre = nombre;
-      objetivo.unidadesCompra = finalCompra;
-      objetivo.unidadesVenta = finalVenta;
-      objetivo.permiteDetallado = permiteDetallado;
-      objetivo.actualizado_en = new Date().toISOString();
-      propagarNombreRubroActualizado(nombreAnterior, nombre);
-    } else {
-      AppState.catalogoMercancia.push({
-        id: uid("rub"),
-        nombre,
-        unidadesCompra: finalCompra,
-        unidadesVenta: finalVenta,
-        permiteDetallado,
-        actualizado_en: new Date().toISOString()
-      });
-    }
-
-    rubroEditandoId = null;
-    document.getElementById("modal-mercancia")?.classList.add("hidden");
-    saveState();
-    renderTodo();
-  });
-}
-
-function renderMercancia() {
-  const tbody = document.getElementById("mercancia-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  AppState.catalogoMercancia.forEach((rub) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${rub.nombre}</strong></td>
-      <td>${(rub.unidadesCompra || []).map((u) => `<span class="semaforo semaforo-amarillo">${u}</span>`).join(" ")}</td>
-      <td>${(rub.unidadesVenta || []).map((u) => `<span class="semaforo semaforo-verde">${u}</span>`).join(" ")}</td>
-      <td>${rub.permiteDetallado ? "Sí (Paños + kg / kg detallados)" : "Por unidad exacta"}</td>
-      <td style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn-secondary btn-edit-rubro">Editar</button>
-        <button type="button" class="btn-danger-outline btn-del-rubro">Eliminar</button>
-      </td>
-    `;
-
-    tr.querySelector(".btn-edit-rubro").addEventListener("click", () => abrirModalEditarRubro(rub.id));
-
-    tr.querySelector(".btn-del-rubro").addEventListener("click", () => {
-      if (AppState.catalogoMercancia.length <= 1) {
-        alert("Debe existir al menos un rubro en el catálogo.");
-        return;
-      }
-      if (confirm(`¿Eliminar el rubro "${rub.nombre}" del catálogo?`)) {
-        AppState.catalogoMercancia = AppState.catalogoMercancia.filter((x) => x.id !== rub.id);
-        saveState();
-        renderTodo();
-      }
-    });
-
-    tbody.appendChild(tr);
-  });
-}
-
-function renderChecklistProductosProveedor(seleccionados = null) {
-  const box = document.getElementById("prov-productos-checklist");
-  if (!box) return;
-  const prevChecked =
-    seleccionados !== null
-      ? new Set(seleccionados)
-      : new Set(
-          Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
-        );
-  box.innerHTML = "";
-
-  getNombresRubrosMercancia().forEach((prod) => {
-    const lbl = document.createElement("label");
-    lbl.className = "check-pill";
-    lbl.innerHTML = `<input type="checkbox" name="prov-prod-item" value="${prod}" ${prevChecked.has(prod) ? "checked" : ""} /> <span>${prod}</span>`;
-    box.appendChild(lbl);
-  });
-}
-
-function setModoEdicionProveedor(prov) {
-  const form = document.getElementById("form-proveedor");
-  const submitBtn = form?.querySelector('button[type="submit"]');
-  let cancelBtn = document.getElementById("btn-cancel-edit-prov");
-
-  if (!prov) {
-    proveedorEditandoId = null;
-    if (submitBtn) submitBtn.textContent = "Guardar Proveedor";
-    cancelBtn?.remove();
-    return;
-  }
-
-  proveedorEditandoId = prov.id;
-  document.getElementById("prov-tienda").value = prov.nombreTienda || "";
-  document.getElementById("prov-telefono").value = prov.telefono || "";
-  renderChecklistProductosProveedor(prov.productos || []);
-
-  if (submitBtn) {
-    submitBtn.textContent = "Actualizar Proveedor";
-    if (!cancelBtn && submitBtn.parentElement) {
-      cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.id = "btn-cancel-edit-prov";
-      cancelBtn.className = "btn-ghost";
-      cancelBtn.style.marginLeft = "8px";
-      cancelBtn.textContent = "Cancelar Edición";
-      cancelBtn.addEventListener("click", () => {
-        form.reset();
-        setModoEdicionProveedor(null);
-        renderChecklistProductosProveedor([]);
-      });
-      submitBtn.parentElement.appendChild(cancelBtn);
-    }
-  }
-  document.getElementById("prov-tienda")?.focus();
-}
-
-function initProveedoresEvents() {
-  renderChecklistProductosProveedor();
-
-  document.getElementById("btn-add-tipo-producto")?.addEventListener("click", abrirModalNuevoRubro);
-
-  document.getElementById("form-proveedor")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const tienda = document.getElementById("prov-tienda").value.trim();
-    const telefono = document.getElementById("prov-telefono").value.trim();
-    const seleccionados = Array.from(
-      document.querySelectorAll('input[name="prov-prod-item"]:checked')
-    ).map((cb) => cb.value);
-
-    if (!tienda || !telefono) return;
-    const productos = seleccionados.length > 0 ? seleccionados : getNombresRubrosMercancia();
-
-    if (proveedorEditandoId) {
-      const idx = AppState.proveedores.findIndex((p) => p.id === proveedorEditandoId);
-      if (idx !== -1) {
-        AppState.proveedores[idx] = {
-          ...AppState.proveedores[idx],
-          nombreTienda: tienda,
-          telefono,
-          productos
-        };
-        AppState.compras.forEach((c) => {
-          if (c.proveedorId === proveedorEditandoId) c.proveedorNombre = tienda;
-        });
-      }
-      e.target.reset();
-      setModoEdicionProveedor(null);
-      saveState();
-      renderTodo();
-      return;
-    }
-
-    const prov = {
-      id: uid("prv"),
-      nombreTienda: tienda,
-      telefono,
-      productos,
-      lat: AppState.coords?.lat,
-      lng: AppState.coords?.lng
-    };
-
-    AppState.proveedores.unshift(prov);
-    e.target.reset();
-    saveState();
-    renderTodo();
-
-    await apiCall({
-      action: "guardarUsuario",
-      datos: {
-        nombre: tienda,
-        rol: "productor",
-        telefono,
-        pin: CONFIG.MEDIDOR_PIN,
-        lat: AppState.coords?.lat,
-        lng: AppState.coords?.lng,
-        notas: JSON.stringify({ tipo: "proveedor", productos })
-      }
-    });
-  });
-}
-
-function renderProveedores() {
-  if (!proveedorEditandoId) renderChecklistProductosProveedor();
-  const tbody = document.getElementById("proveedores-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  AppState.proveedores.forEach((p) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${p.nombreTienda}</strong></td>
-      <td>${p.telefono}</td>
-      <td>${(p.productos || []).map((pr) => `<span class="semaforo semaforo-amarillo">${pr}</span>`).join(" ")}</td>
-      <td style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn-secondary btn-edit-prov">Editar</button>
-        <button type="button" class="btn-danger-outline btn-del-prov">Eliminar</button>
-      </td>
-    `;
-    tr.querySelector(".btn-edit-prov").addEventListener("click", () => setModoEdicionProveedor(p));
-    tr.querySelector(".btn-del-prov").addEventListener("click", async () => {
-      if (confirm(`¿Eliminar proveedor "${p.nombreTienda}"?`)) {
-        if (proveedorEditandoId === p.id) setModoEdicionProveedor(null);
-        AppState.proveedores = AppState.proveedores.filter((x) => x.id !== p.id);
-        saveState();
-        renderTodo();
-        await apiCall({ action: "eliminarUsuario", target_id: p.id });
-      }
-    });
-    tbody.appendChild(tr);
-  });
-}
-
-function obtenerProductosDisponiblesParaCliente() {
-  const setProds = new Set(getNombresRubrosMercancia());
-  AppState.proveedores.forEach((p) => {
-    (p.productos || []).forEach((pr) => setProds.add(pr));
-  });
-  AppState.compras.forEach((c) => {
-    if (c.producto) setProds.add(c.producto);
-  });
-  return Array.from(setProds);
-}
-
-function renderChecklistProductosCliente(seleccionados = null) {
-  const box = document.getElementById("cli-productos-checklist");
-  if (!box) return;
-  const prevChecked =
-    seleccionados !== null
-      ? new Set(seleccionados)
-      : new Set(
-          Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
-        );
-  const disponibles = obtenerProductosDisponiblesParaCliente();
-  box.innerHTML = "";
-
-  disponibles.forEach((prod) => {
-    const lbl = document.createElement("label");
-    lbl.className = "check-pill";
-    lbl.innerHTML = `<input type="checkbox" name="cli-prod-item" value="${prod}" ${prevChecked.has(prod) ? "checked" : ""} /> <span>${prod}</span>`;
-    box.appendChild(lbl);
-  });
-}
-
-function setModoEdicionCliente(cli) {
-  const form = document.getElementById("form-cliente");
-  const submitBtn = form?.querySelector('button[type="submit"]');
-  let cancelBtn = document.getElementById("btn-cancel-edit-cli");
-
-  if (!cli) {
-    clienteEditandoId = null;
-    if (submitBtn) submitBtn.textContent = "Guardar Cliente";
-    cancelBtn?.remove();
-    return;
-  }
-
-  clienteEditandoId = cli.id;
-  document.getElementById("cli-nombre-completo").value = cli.nombreApellidos || "";
-  document.getElementById("cli-cedula").value = cli.cedula || "";
-  document.getElementById("cli-telefono").value = cli.telefono || "";
-  if (document.getElementById("cli-ubicacion")) {
-    document.getElementById("cli-ubicacion").value = cli.ubicacion || "";
-  }
-  if (document.getElementById("cli-modalidad-pedido")) {
-    document.getElementById("cli-modalidad-pedido").value = cli.modalidadPedido || "por_piezas";
-  }
-  renderChecklistProductosCliente(cli.productos || []);
-
-  if (submitBtn) {
-    submitBtn.textContent = "Actualizar Cliente";
-    if (!cancelBtn && submitBtn.parentElement) {
-      cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.id = "btn-cancel-edit-cli";
-      cancelBtn.className = "btn-ghost";
-      cancelBtn.style.marginLeft = "8px";
-      cancelBtn.textContent = "Cancelar Edición";
-      cancelBtn.addEventListener("click", () => {
-        form.reset();
-        setModoEdicionCliente(null);
-        renderChecklistProductosCliente([]);
-      });
-      submitBtn.parentElement.appendChild(cancelBtn);
-    }
-  }
-  document.getElementById("cli-nombre-completo")?.focus();
-}
-
-function initClientesEvents() {
-  renderChecklistProductosCliente();
-
-  document.getElementById("form-cliente")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const nombreApellidos = document.getElementById("cli-nombre-completo").value.trim();
-    const cedula = document.getElementById("cli-cedula").value.trim();
-    const telefono = document.getElementById("cli-telefono").value.trim();
-    const ubicacion = (document.getElementById("cli-ubicacion")?.value || "").trim();
-    const modalidad = document.getElementById("cli-modalidad-pedido").value;
-    const seleccionados = Array.from(
-      document.querySelectorAll('input[name="cli-prod-item"]:checked')
-    ).map((cb) => cb.value);
-
-    if (!nombreApellidos || !cedula || !telefono) return;
-    const productosFinal = seleccionados.length > 0 ? seleccionados : obtenerProductosDisponiblesParaCliente();
-
-    if (clienteEditandoId) {
-      const idx = AppState.clientes.findIndex((c) => c.id === clienteEditandoId);
-      if (idx !== -1) {
-        AppState.clientes[idx] = {
-          ...AppState.clientes[idx],
-          nombreApellidos,
-          cedula,
-          telefono,
-          ubicacion,
-          modalidadPedido: modalidad,
-          productos: productosFinal
-        };
-        AppState.ventas.forEach((v) => {
-          if (v.clienteId === clienteEditandoId) v.clienteNombre = nombreApellidos;
-        });
-      }
-      e.target.reset();
-      setModoEdicionCliente(null);
-      saveState();
-      renderTodo();
-      return;
-    }
-
-    const cli = {
-      id: uid("cli"),
-      nombreApellidos,
-      cedula,
-      telefono,
-      ubicacion,
-      lat: AppState.coords?.lat,
-      lng: AppState.coords?.lng,
-      modalidadPedido: modalidad,
-      productos: productosFinal
-    };
-
-    AppState.clientes.unshift(cli);
-    e.target.reset();
-    saveState();
-    renderTodo();
-
-    await apiCall({
-      action: "guardarUsuario",
-      datos: {
-        nombre: nombreApellidos,
-        rol: "comprador",
-        telefono,
-        pin: CONFIG.MEDIDOR_PIN,
-        zona: ubicacion,
-        lat: AppState.coords?.lat,
-        lng: AppState.coords?.lng,
-        notas: JSON.stringify({
-          tipo: "cliente",
-          cedula,
-          ubicacion,
-          modalidadPedido: modalidad,
-          productos: cli.productos
-        })
-      }
-    });
-  });
-}
-
-function renderClientes() {
-  if (!clienteEditandoId) renderChecklistProductosCliente();
-  const tbody = document.getElementById("clientes-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  AppState.clientes.forEach((c) => {
-    const modLabel = c.modalidadPedido === "en_totales" ? "En totales" : "Por piezas";
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${c.nombreApellidos}</strong></td>
-      <td>${c.cedula}<br><small>${c.telefono}</small></td>
-      <td><small>${c.ubicacion || "—"}</small></td>
-      <td>
-        <span class="semaforo semaforo-verde">${modLabel}</span><br>
-        <small>${(c.productos || []).join(", ")}</small>
-      </td>
-      <td style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn-secondary btn-edit-cli">Editar</button>
-        <button type="button" class="btn-danger-outline btn-del-cli">Eliminar</button>
-      </td>
-    `;
-    tr.querySelector(".btn-edit-cli").addEventListener("click", () => setModoEdicionCliente(c));
-    tr.querySelector(".btn-del-cli").addEventListener("click", async () => {
-      if (confirm(`¿Eliminar cliente "${c.nombreApellidos}"?`)) {
-        if (clienteEditandoId === c.id) setModoEdicionCliente(null);
-        AppState.clientes = AppState.clientes.filter((x) => x.id !== c.id);
-        saveState();
-        renderTodo();
-        await apiCall({ action: "eliminarUsuario", target_id: c.id });
-      }
-    });
-    tbody.appendChild(tr);
-  });
-}
-
-function calcularMetricasDeposito() {
-  const porProducto = {};
-
-  const asegurar = (prod) => {
-    const key = String(prod || "Producto").trim();
-    if (!porProducto[key]) {
-      porProducto[key] = {
-        producto: key,
-        idsLote: [],
-        unidadesCompradas: 0,
-        pesoCompradoKg: 0,
-        pesoVendidoKg: 0,
-        pesoDisponibleKg: 0,
-        totalInvertidoUsd: 0,
-        totalCostoUsd: 0,
-        totalVentaNetaUsd: 0,
-        mermaKg: 0,
-        mermaUsd: 0,
-        gananciaUsd: 0
-      };
-    }
-    return porProducto[key];
+  const registro = {
+    id: existenteIdx >= 0 ? AppState.catalogoRubros[existenteIdx].id : generarIdUnico('RUB'),
+    nombre,
+    unidadCompra: String(datosRubro.unidadCompra || 'kg').trim(),
+    unidadVenta: String(datosRubro.unidadVenta || 'kg').trim(),
+    precioRefUsd: redondear2(datosRubro.precioRefUsd || 0),
+    origen: String(datosRubro.origen || '').trim(),
+    procesoDespacho: String(datosRubro.procesoDespacho || '').trim(),
+    tiempoEntrega: String(datosRubro.tiempoEntrega || '').trim(),
+    descripcion: String(datosRubro.descripcion || '').trim(),
+    activo: datosRubro.activo !== false,
+    actualizadoEn: ahoraISO()
   };
 
-  AppState.compras.forEach((c) => {
-    const item = asegurar(c.producto);
-    const cant = Number(c.cantidad || 0);
-    const kgTot = Number(c.kgTotales || cant);
-    const total = Number(c.totalUsd || 0);
+  if (existenteIdx >= 0) {
+    AppState.catalogoRubros[existenteIdx] = registro;
+  } else {
+    AppState.catalogoRubros.push(registro);
+  }
 
-    if (c.id && !item.idsLote.includes(c.id)) {
-      item.idsLote.push(c.id);
-    }
-    item.unidadesCompradas += cant;
-    item.pesoCompradoKg += kgTot;
-    item.totalInvertidoUsd += total;
-  });
+  guardarEstadoLocal();
+  apiCall('guardarRubro', registro);
+  renderizarCatalogoRubrosUI();
+  mostrarNotificacion(`Rubro "${registro.nombre}" guardado.`, 'success');
+  return registro;
+}
 
-  AppState.ventas.forEach((v) => {
-    const item = asegurar(v.producto);
-    const kilosBrutos = Number(v.kilos || 0);
-    const devKg = Number(v.devolucionKg || 0);
-    const kilosNetos = Math.max(0, kilosBrutos - devKg);
-    const precioVenta = Number(v.precioVentaUsd || 0);
-    const totalVentaNeta =
-      v.totalVentaNetoUsd !== undefined
-        ? Number(v.totalVentaNetoUsd)
-        : Number((kilosNetos * precioVenta).toFixed(2));
+function renderizarCatalogoRubrosUI() {
+  const cont = document.getElementById('lista-catalogo-rubros');
+  if (!cont) return;
 
-    item.pesoVendidoKg += kilosNetos;
-    item.totalVentaNetaUsd += totalVentaNeta;
-  });
+  if (!AppState.catalogoRubros.length) {
+    cont.innerHTML = '<p class="estado-vacio">Aún no has registrado rubros en el catálogo.</p>';
+    return;
+  }
 
-  let totalInvertidoGlobal = 0;
-  let totalCostoGlobal = 0;
-  let totalMermaKgGlobal = 0;
-  let totalMermaUsdGlobal = 0;
-  let totalGananciaGlobal = 0;
+  cont.innerHTML = AppState.catalogoRubros.map((r) => `
+    <div class="tarjeta-item" data-rubro-id="${escapeHtml(r.id)}">
+      <div class="tarjeta-cabecera">
+        <strong>${escapeHtml(r.nombre)}</strong>
+        <span class="badge-estado ${r.activo ? 'activo' : 'inactivo'}">${r.activo ? 'Activo' : 'Pausado'}</span>
+      </div>
+      <div class="tarjeta-meta">
+        <span>Compra: <strong>${escapeHtml(r.unidadCompra)}</strong></span>
+        <span>Venta: <strong>${escapeHtml(r.unidadVenta)}</strong></span>
+        <span>Ref: <strong>${formatearUsd(r.precioRefUsd)}</strong></span>
+      </div>
+      ${r.origen ? `<div class="tarjeta-detalle">Origen: ${escapeHtml(r.origen)}</div>` : ''}
+      ${r.tiempoEntrega ? `<div class="tarjeta-detalle">Entrega: ${escapeHtml(r.tiempoEntrega)}</div>` : ''}
+    </div>
+  `).join('');
+}
 
-  Object.values(porProducto).forEach((item) => {
-    const costoPorKg =
-      item.pesoCompradoKg > 0 ? item.totalInvertidoUsd / item.pesoCompradoKg : 0;
+// ============================================================================
+// 2. PROVEEDORES Y CLIENTES (CON DISTANCIA DINÁMICA SEGÚN MODO DEL MEDIADOR)
+// ============================================================================
+function enriquecerConDistancia(entidad) {
+  const origenMediador = obtenerUbicacionActivaMediador();
+  const latEnt = Number(entidad.lat);
+  const lngEnt = Number(entidad.lng);
 
-    item.pesoDisponibleKg = Number(
-      Math.max(0, item.pesoCompradoKg - item.pesoVendidoKg).toFixed(2)
-    );
-    item.totalCostoUsd = Number((item.pesoVendidoKg * costoPorKg).toFixed(2));
+  if (!origenMediador || !Number.isFinite(latEnt) || !Number.isFinite(lngEnt)) {
+    return {
+      ...entidad,
+      distanciaKm: null,
+      textoDistancia: !origenMediador
+        ? 'Ubicación del mediador no definida'
+        : 'Sin coordenadas registradas'
+    };
+  }
 
-    const difKg =
-      item.pesoCompradoKg > item.pesoVendidoKg
-        ? Number((item.pesoCompradoKg - item.pesoVendidoKg).toFixed(2))
-        : 0;
-    item.mermaKg = difKg;
-    item.mermaUsd = Number((difKg * costoPorKg).toFixed(2));
-    item.gananciaUsd = Number((item.totalVentaNetaUsd - item.totalCostoUsd).toFixed(2));
-
-    totalInvertidoGlobal += item.totalInvertidoUsd;
-    totalCostoGlobal += item.totalCostoUsd;
-    totalMermaKgGlobal += item.mermaKg;
-    totalMermaUsdGlobal += item.mermaUsd;
-    totalGananciaGlobal += item.gananciaUsd;
-  });
-
-  const gastosTotales = AppState.gastos.reduce((a, b) => a + Number(b.monto || 0), 0);
-  const gananciaNetaFinal = Number((totalGananciaGlobal - gastosTotales).toFixed(2));
-
+  const dist = calcularDistanciaKm(origenMediador.lat, origenMediador.lng, latEnt, lngEnt);
   return {
-    filas: Object.values(porProducto),
-    totalInvertidoGlobal: Number(totalInvertidoGlobal.toFixed(2)),
-    totalCostoGlobal: Number(totalCostoGlobal.toFixed(2)),
-    totalMermaKgGlobal: Number(totalMermaKgGlobal.toFixed(2)),
-    totalMermaUsdGlobal: Number(totalMermaUsdGlobal.toFixed(2)),
-    gananciaNetaFinal
+    ...entidad,
+    distanciaKm: dist,
+    textoDistancia: dist !== null ? `${dist} km (${origenMediador.etiqueta})` : 'Sin distancia'
   };
 }
 
-function renderDeposito() {
-  const met = calcularMetricasDeposito();
+function guardarProveedor(datos = {}) {
+  const nombre = String(datos.nombre || '').trim();
+  if (!nombre) {
+    mostrarNotificacion('El nombre del proveedor es obligatorio.', 'error');
+    return null;
+  }
 
-  const setTxt = (id, txt) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = txt;
+  if (!tienePermisoPlan('maxProveedores')) {
+    const limite = obtenerConfigPlan().maxProveedores;
+    if (!datos.id && AppState.proveedores.length >= limite) {
+      mostrarNotificacion(`Tu plan actual permite hasta ${limite} proveedores.`, 'warning');
+      return null;
+    }
+  }
+
+  const idx = datos.id ? AppState.proveedores.findIndex((p) => p.id === datos.id) : -1;
+  const registro = {
+    id: idx >= 0 ? AppState.proveedores[idx].id : generarIdUnico('PRV'),
+    nombre,
+    cedula: String(datos.cedula || '').trim(),
+    telefono: String(datos.telefono || '').trim(),
+    zona: String(datos.zona || '').trim(),
+    lat: datos.lat !== '' && datos.lat !== undefined && datos.lat !== null ? Number(datos.lat) : null,
+    lng: datos.lng !== '' && datos.lng !== undefined && datos.lng !== null ? Number(datos.lng) : null,
+    rubros: Array.isArray(datos.rubros) ? datos.rubros : String(datos.rubros || '').split(',').map((s) => s.trim()).filter(Boolean),
+    saldoPendienteUsd: idx >= 0 ? AppState.proveedores[idx].saldoPendienteUsd : redondear2(datos.saldoPendienteUsd || 0),
+    activo: datos.activo !== false,
+    creadoEn: idx >= 0 ? AppState.proveedores[idx].creadoEn : ahoraISO()
   };
 
-  setTxt("dep-total-invertido", fmtUSD(met.totalInvertidoGlobal));
-  setTxt("dep-total-costo", fmtUSD(met.totalCostoGlobal));
-  setTxt("dep-merma-usd", fmtUSD(met.totalMermaUsdGlobal));
-  setTxt(
-    "dep-merma-kg",
-    `${fmtMoney(met.totalMermaKgGlobal)} kg (Comprado vs Vendido)`
-  );
-  setTxt("dep-ganancia-usd", fmtUSD(met.gananciaNetaFinal));
+  if (idx >= 0) AppState.proveedores[idx] = registro;
+  else AppState.proveedores.push(registro);
 
-  const tbody = document.getElementById("deposito-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
+  guardarEstadoLocal();
+  apiCall('guardarProveedor', registro);
+  renderizarProveedoresUI();
+  mostrarNotificacion(`Proveedor "${registro.nombre}" guardado.`, 'success');
+  return registro;
+}
 
-  met.filas.forEach((f) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${f.producto}</strong><br><small>IDs: ${f.idsLote.join(", ") || "—"}</small></td>
-      <td>
-        <strong>${fmtMoney(f.pesoDisponibleKg)} kg</strong> disponibles<br>
-        <small>Unid. comp: ${fmtMoney(f.unidadesCompradas)} · Comp: ${fmtMoney(f.pesoCompradoKg)} kg · Vend: ${fmtMoney(f.pesoVendidoKg)} kg</small>
-      </td>
-      <td>${fmtUSD(f.totalInvertidoUsd)}</td>
-      <td>${fmtUSD(f.totalCostoUsd)}</td>
-      <td><span class="semaforo semaforo-rojo">${fmtMoney(f.mermaKg)} kg · ${fmtUSD(f.mermaUsd)}</span></td>
-      <td><strong class="semaforo ${f.gananciaUsd >= 0 ? "semaforo-verde" : "semaforo-rojo"}">${fmtUSD(f.gananciaUsd)}</strong></td>
+function guardarCliente(datos = {}) {
+  const nombre = String(datos.nombre || '').trim();
+  if (!nombre) {
+    mostrarNotificacion('El nombre del cliente es obligatorio.', 'error');
+    return null;
+  }
+
+  const idx = datos.id ? AppState.clientes.findIndex((c) => c.id === datos.id) : -1;
+  const maxClientes = obtenerConfigPlan().maxClientes;
+  if (idx < 0 && Number.isFinite(maxClientes) && AppState.clientes.length >= maxClientes) {
+    mostrarNotificacion(`Tu plan actual permite hasta ${maxClientes} clientes activos.`, 'warning');
+    return null;
+  }
+
+  const registro = {
+    id: idx >= 0 ? AppState.clientes[idx].id : generarIdUnico('CLI'),
+    nombre,
+    cedula: String(datos.cedula || '').trim(),
+    telefono: String(datos.telefono || '').trim(),
+    zona: String(datos.zona || '').trim(),
+    lat: datos.lat !== '' && datos.lat !== undefined && datos.lat !== null ? Number(datos.lat) : null,
+    lng: datos.lng !== '' && datos.lng !== undefined && datos.lng !== null ? Number(datos.lng) : null,
+    modalidadCompra: datos.modalidadCompra === 'totales' ? 'totales' : 'piezas',
+    rubrosInteres: Array.isArray(datos.rubrosInteres)
+      ? datos.rubrosInteres
+      : String(datos.rubrosInteres || '').split(',').map((s) => s.trim()).filter(Boolean),
+    pin: String(datos.pin || '').trim(),
+    saldoPendienteUsd: idx >= 0 ? AppState.clientes[idx].saldoPendienteUsd : redondear2(datos.saldoPendienteUsd || 0),
+    activo: datos.activo !== false,
+    creadoEn: idx >= 0 ? AppState.clientes[idx].creadoEn : ahoraISO()
+  };
+
+  if (idx >= 0) AppState.clientes[idx] = registro;
+  else AppState.clientes.push(registro);
+
+  guardarEstadoLocal();
+  apiCall('guardarCliente', registro);
+  renderizarClientesUI();
+  mostrarNotificacion(`Cliente "${registro.nombre}" guardado.`, 'success');
+  return registro;
+}
+
+function renderizarProveedoresUI() {
+  const cont = document.getElementById('lista-proveedores');
+  if (!cont) return;
+  if (!AppState.proveedores.length) {
+    cont.innerHTML = '<p class="estado-vacio">No hay proveedores registrados.</p>';
+    return;
+  }
+
+  cont.innerHTML = AppState.proveedores.map((p) => {
+    const info = enriquecerConDistancia(p);
+    return `
+      <div class="tarjeta-item" data-proveedor-id="${escapeHtml(p.id)}">
+        <div class="tarjeta-cabecera">
+          <strong>${escapeHtml(p.nombre)}</strong>
+          <span>Saldo: <strong>${formatearUsd(p.saldoPendienteUsd)}</strong></span>
+        </div>
+        <div class="tarjeta-meta">
+          <span>Zona: ${escapeHtml(p.zona || 'Sin zona')}</span>
+          <span>${escapeHtml(info.textoDistancia)}</span>
+        </div>
+        ${p.telefono ? `<div class="tarjeta-detalle">Tel: ${escapeHtml(p.telefono)}</div>` : ''}
+      </div>
     `;
-    tbody.appendChild(tr);
+  }).join('');
+}
+
+function renderizarClientesUI() {
+  const cont = document.getElementById('lista-clientes');
+  if (!cont) return;
+  if (!AppState.clientes.length) {
+    cont.innerHTML = '<p class="estado-vacio">No hay clientes registrados.</p>';
+    return;
+  }
+
+  cont.innerHTML = AppState.clientes.map((c) => {
+    const info = enriquecerConDistancia(c);
+    return `
+      <div class="tarjeta-item" data-cliente-id="${escapeHtml(c.id)}">
+        <div class="tarjeta-cabecera">
+          <strong>${escapeHtml(c.nombre)}</strong>
+          <span>Saldo: <strong>${formatearUsd(c.saldoPendienteUsd)}</strong></span>
+        </div>
+        <div class="tarjeta-meta">
+          <span>Modalidad: <strong>${escapeHtml(c.modalidadCompra)}</strong></span>
+          <span>${escapeHtml(info.textoDistancia)}</span>
+        </div>
+        ${c.zona ? `<div class="tarjeta-detalle">Zona: ${escapeHtml(c.zona)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+// ============================================================================
+// 3. ADSCRIPCIÓN DIGITAL ("TARJETA DIGITAL") Y APROBACIÓN AL PADRÓN
+// ============================================================================
+async function enviarSolicitudAdscripcionPublica(datosProspecto, mediadorDestinoId = '') {
+  const nombre = String(datosProspecto.nombre || '').trim();
+  const telefono = String(datosProspecto.telefono || '').trim();
+  if (!nombre || !telefono) {
+    mostrarNotificacion('Completa al menos tu nombre y teléfono para adscribirte.', 'error');
+    return null;
+  }
+
+  const solicitud = {
+    id: generarIdUnico('ADS'),
+    mediadorDestinoId: mediadorDestinoId || AppState.sesion.usuarioId || '',
+    nombre,
+    cedula: String(datosProspecto.cedula || '').trim(),
+    telefono,
+    zona: String(datosProspecto.zona || '').trim(),
+    lat: Number.isFinite(Number(datosProspecto.lat)) ? Number(datosProspecto.lat) : null,
+    lng: Number.isFinite(Number(datosProspecto.lng)) ? Number(datosProspecto.lng) : null,
+    modalidadCompra: datosProspecto.modalidadCompra === 'totales' ? 'totales' : 'piezas',
+    rubrosInteres: Array.isArray(datosProspecto.rubrosInteres) ? datosProspecto.rubrosInteres : [],
+    estado: 'pendiente',
+    creadoEn: ahoraISO()
+  };
+
+  AppState.adscripcionesPendientes.push(solicitud);
+  guardarEstadoLocal();
+  await apiCall('registrarAdscripcion', solicitud, { encolarSiFalla: true });
+  renderizarAdscripcionesPendientesUI();
+  mostrarNotificacion('Solicitud de adscripción enviada. Queda pendiente de validación.', 'success');
+  return solicitud;
+}
+
+function aprobarAdscripcion(solicitudId, pinAsignado = '') {
+  const idx = AppState.adscripcionesPendientes.findIndex((a) => a.id === solicitudId);
+  if (idx < 0) return null;
+
+  const sol = AppState.adscripcionesPendientes[idx];
+  const nuevoCliente = guardarCliente({
+    nombre: sol.nombre,
+    cedula: sol.cedula,
+    telefono: sol.telefono,
+    zona: sol.zona,
+    lat: sol.lat,
+    lng: sol.lng,
+    modalidadCompra: sol.modalidadCompra,
+    rubrosInteres: sol.rubrosInteres,
+    pin: pinAsignado || String(Math.floor(1000 + Math.random() * 9000))
+  });
+
+  if (!nuevoCliente) return null;
+
+  AppState.adscripcionesPendientes.splice(idx, 1);
+  guardarEstadoLocal();
+  apiCall('aprobarAdscripcion', { solicitudId, clienteId: nuevoCliente.id, pin: nuevoCliente.pin });
+  renderizarAdscripcionesPendientesUI();
+  mostrarNotificacion(`"${nuevoCliente.nombre}" adscrito al padrón (PIN: ${nuevoCliente.pin}).`, 'success');
+  return nuevoCliente;
+}
+
+function rechazarAdscripcion(solicitudId) {
+  const idx = AppState.adscripcionesPendientes.findIndex((a) => a.id === solicitudId);
+  if (idx < 0) return;
+  const [eliminada] = AppState.adscripcionesPendientes.splice(idx, 1);
+  guardarEstadoLocal();
+  apiCall('rechazarAdscripcion', { solicitudId });
+  renderizarAdscripcionesPendientesUI();
+  mostrarNotificacion(`Solicitud de "${eliminada.nombre}" descartada.`, 'info');
+}
+
+function renderizarAdscripcionesPendientesUI() {
+  const cont = document.getElementById('lista-adscripciones-pendientes');
+  if (!cont) return;
+
+  if (!AppState.adscripcionesPendientes.length) {
+    cont.innerHTML = '<p class="estado-vacio">No hay solicitudes de adscripción pendientes.</p>';
+    return;
+  }
+
+  cont.innerHTML = AppState.adscripcionesPendientes.map((a) => `
+    <div class="tarjeta-item" data-adscripcion-id="${escapeHtml(a.id)}">
+      <div class="tarjeta-cabecera">
+        <strong>${escapeHtml(a.nombre)}</strong>
+        <span class="badge-estado pendiente">Pendiente</span>
+      </div>
+      <div class="tarjeta-meta">
+        <span>Tel: ${escapeHtml(a.telefono)}</span>
+        <span>Zona: ${escapeHtml(a.zona || 'No indicada')}</span>
+      </div>
+      <div class="tarjeta-acciones">
+        <button type="button" class="btn-primario" onclick="aprobarAdscripcion('${escapeHtml(a.id)}')">Aprobar</button>
+        <button type="button" class="btn-secundario" onclick="rechazarAdscripcion('${escapeHtml(a.id)}')">Descartar</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ============================================================================
+// 4. CARRITO REMOTO DE COMPRADORES (SOLICITUDES DESDE ENLACE DIGITAL)
+// ============================================================================
+function agregarAlCarritoPublico(rubroId, cantidad) {
+  const rubro = AppState.catalogoRubros.find((r) => r.id === rubroId);
+  const cant = redondear2(cantidad);
+  if (!rubro || cant <= 0) {
+    mostrarNotificacion('Selecciona un rubro y una cantidad válida.', 'error');
+    return;
+  }
+
+  const existente = AppState.carritoPublico.find((item) => item.rubroId === rubro.id);
+  if (existente) {
+    existente.cantidad = redondear2(existente.cantidad + cant);
+    existente.subtotalEstimadoUsd = redondear2(existente.cantidad * existente.precioUnitUsd);
+  } else {
+    AppState.carritoPublico.push({
+      rubroId: rubro.id,
+      nombreRubro: rubro.nombre,
+      unidad: rubro.unidadVenta,
+      cantidad: cant,
+      precioUnitUsd: rubro.precioRefUsd,
+      subtotalEstimadoUsd: redondear2(cant * rubro.precioRefUsd)
+    });
+  }
+
+  renderizarCarritoPublicoUI();
+  mostrarNotificacion(`Agregado: ${cant} ${rubro.unidadVenta} de ${rubro.nombre}.`, 'success');
+}
+
+async function enviarPedidoCarritoRemoto(datosComprador = {}, mediadorDestinoId = '') {
+  if (!AppState.carritoPublico.length) {
+    mostrarNotificacion('Tu carrito está vacío.', 'warning');
+    return null;
+  }
+
+  const totalEstimadoUsd = redondear2(
+    AppState.carritoPublico.reduce((acc, item) => acc + redondear2(item.subtotalEstimadoUsd), 0)
+  );
+
+  const pedido = {
+    id: generarIdUnico('PED'),
+    mediadorDestinoId: mediadorDestinoId || AppState.sesion.usuarioId || '',
+    clienteNombre: String(datosComprador.nombre || '').trim(),
+    telefono: String(datosComprador.telefono || '').trim(),
+    zona: String(datosComprador.zona || '').trim(),
+    items: AppState.carritoPublico.map((x) => ({ ...x })),
+    totalEstimadoUsd,
+    estado: 'por_despachar',
+    creadoEn: ahoraISO()
+  };
+
+  AppState.pedidosCarritoRemoto.push(pedido);
+  AppState.carritoPublico = [];
+  guardarEstadoLocal();
+  await apiCall('registrarPedidoRemoto', pedido, { encolarSiFalla: true });
+  renderizarCarritoPublicoUI();
+  renderizarPedidosRemotosUI();
+  mostrarNotificacion('Pedido enviado al mediador para confirmación y pesaje.', 'success');
+  return pedido;
+}
+
+function renderizarCarritoPublicoUI() {
+  const cont = document.getElementById('resumen-carrito-publico');
+  if (!cont) return;
+
+  if (!AppState.carritoPublico.length) {
+    cont.innerHTML = '<p class="estado-vacio">Carrito vacío.</p>';
+    return;
+  }
+
+  const total = redondear2(AppState.carritoPublico.reduce((s, i) => s + i.subtotalEstimadoUsd, 0));
+  cont.innerHTML = `
+    <ul class="lista-carrito">
+      ${AppState.carritoPublico.map((item) => `
+        <li>
+          <span>${escapeHtml(item.nombreRubro)} (${item.cantidad} ${escapeHtml(item.unidad)})</span>
+          <strong>${formatearUsd(item.subtotalEstimadoUsd)}</strong>
+        </li>
+      `).join('')}
+    </ul>
+    <div class="carrito-total">Total estimado: <strong>${formatearUsd(total)}</strong></div>
+  `;
+}
+
+function renderizarPedidosRemotosUI() {
+  const cont = document.getElementById('lista-pedidos-remotos');
+  if (!cont) return;
+
+  if (!AppState.pedidosCarritoRemoto.length) {
+    cont.innerHTML = '<p class="estado-vacio">No hay pedidos remotos pendientes.</p>';
+    return;
+  }
+
+  cont.innerHTML = AppState.pedidosCarritoRemotos.map((p) => `
+    <div class="tarjeta-item" data-pedido-id="${escapeHtml(p.id)}">
+      <div class="tarjeta-cabecera">
+        <strong>${escapeHtml(p.clienteNombre || 'Comprador')}</strong>
+        <span class="badge-estado pendiente">${escapeHtml(p.estado)}</span>
+      </div>
+      <div class="tarjeta-meta">
+        <span>Ítems: ${p.items.length}</span>
+        <span>Estimado: <strong>${formatearUsd(p.totalEstimadoUsd)}</strong></span>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ============================================================================
+// 5. DEPÓSITO Y MERMA REAL (SIN DOBLE CONTABILIZACIÓN)
+// ============================================================================
+function registrarMermaReal({ rubroId, cantidad, unidad = '', motivo = '', tasaNegociada = null }) {
+  const rubro = AppState.catalogoRubros.find((r) => r.id === rubroId);
+  const cant = redondear2(cantidad);
+  if (!rubro || cant <= 0) {
+    mostrarNotificacion('Indica el rubro y una cantidad de merma mayor a 0.', 'error');
+    return null;
+  }
+
+  const registro = {
+    id: generarIdUnico('MRM'),
+    rubroId: rubro.id,
+    nombreRubro: rubro.nombre,
+    cantidad: cant,
+    unidad: unidad || rubro.unidadVenta || rubro.unidadCompra || 'kg',
+    motivo: String(motivo || 'Merma operativa').trim(),
+    tasaCongelada: Number(tasaNegociada) > 0 ? redondear2(tasaNegociada) : redondear2(AppState.tasaCambio.bcvOficial),
+    fecha: fechaHoyISO(),
+    creadoEn: ahoraISO()
+  };
+
+  AppState.mermas.push(registro);
+  guardarEstadoLocal();
+  apiCall('registrarMerma', registro);
+  renderizarDepositoUI();
+  mostrarNotificacion(`Merma registrada: ${cant} ${registro.unidad} de ${registro.nombreRubro}.`, 'info');
+  return registro;
+}
+
+/**
+ * Calcula stock disponible y merma real por rubro sin mezclar pérdida con disponible.
+ * Stock disponible = Entradas (compras/ajustes positivos) - Salidas (ventas) - Mermas explícitas.
+ */
+function calcularResumenDepositoPorRubro() {
+  return AppState.catalogoRubros.map((rubro) => {
+    let entradas = 0;
+    let salidas = 0;
+    let mermaReal = 0;
+
+    AppState.compras.forEach((c) => {
+      if (Array.isArray(c.items)) {
+        c.items.forEach((it) => {
+          if (it.rubroId === rubro.id) entradas = redondear2(entradas + redondear2(it.cantidad));
+        });
+      } else if (c.rubroId === rubro.id) {
+        entradas = redondear2(entradas + redondear2(c.cantidad));
+      }
+    });
+
+    AppState.ventas.forEach((v) => {
+      if (Array.isArray(v.items)) {
+        v.items.forEach((it) => {
+          if (it.rubroId === rubro.id) salidas = redondear2(salidas + redondear2(it.cantidad));
+        });
+      } else if (v.rubroId === rubro.id) {
+        salidas = redondear2(salidas + redondear2(v.cantidad));
+      }
+    });
+
+    AppState.mermas.forEach((m) => {
+      if (m.rubroId === rubro.id) {
+        mermaReal = redondear2(mermaReal + redondear2(m.cantidad));
+      }
+    });
+
+    const stockDisponible = redondear2(entradas - salidas - mermaReal);
+
+    return {
+      rubroId: rubro.id,
+      nombreRubro: rubro.nombre,
+      unidad: rubro.unidadVenta || rubro.unidadCompra || 'kg',
+      entradas,
+      salidas,
+      mermaReal,
+      stockDisponible
+    };
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  initMercanciaEvents();
-  initProveedoresEvents();
-  initClientesEvents();
-});
+function renderizarDepositoUI() {
+  const cont = document.getElementById('resumen-deposito-rubros');
+  if (!cont) return;
+
+  const filas = calcularResumenDepositoPorRubro();
+  if (!filas.length) {
+    cont.innerHTML = '<p class="estado-vacio">Agrega rubros al catálogo para ver existencias y merma.</p>';
+    return;
+  }
+
+  cont.innerHTML = filas.map((f) => `
+    <div class="tarjeta-item" data-deposito-rubro="${escapeHtml(f.rubroId)}">
+      <div class="tarjeta-cabecera">
+        <strong>${escapeHtml(f.nombreRubro)}</strong>
+        <span>Disponible: <strong>${f.stockDisponible} ${escapeHtml(f.unidad)}</strong></span>
+      </div>
+      <div class="tarjeta-meta">
+        <span>Entradas: ${f.entradas}</span>
+        <span>Despachos: ${f.salidas}</span>
+        <span>Merma real: <strong>${f.mermaReal}</strong></span>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ============================================================================
+// 6. REFERIDOS (8 MEDIADORES = 2 MESES EXONERADOS) Y GESTIÓN DEL CREADOR
+// ============================================================================
+function registrarReferidoMediador(nombreMediador, contacto = '', validado = false) {
+  const nombre = String(nombreMediador || '').trim();
+  if (!nombre) {
+    mostrarNotificacion('Indica el nombre del mediador recomendado.', 'error');
+    return null;
+  }
+
+  const item = {
+    id: generarIdUnico('REF'),
+    nombre,
+    contacto: String(contacto || '').trim(),
+    validado: Boolean(validado),
+    creadoEn: ahoraISO()
+  };
+
+  AppState.referidosLista.push(item);
+  recalcularConteoReferidosLocal();
+  guardarEstadoLocal();
+  apiCall('registrarReferido', item);
+  renderizarReferidosUI();
+  mostrarNotificacion(`Referido "${nombre}" agregado.`, 'success');
+  return item;
+}
+
+function alternarValidacionReferido(referidoId) {
+  const item = AppState.referidosLista.find((r) => r.id === referidoId);
+  if (!item) return;
+  item.validado = !item.validado;
+  recalcularConteoReferidosLocal();
+  guardarEstadoLocal();
+  apiCall('actualizarReferido', item);
+  renderizarReferidosUI();
+}
+
+function recalcularConteoReferidosLocal() {
+  const validados = AppState.referidosLista.filter((r) => r.validado).length;
+  AppState.sesion.referidosValidados = validados;
+  const estado = calcularEstadoReferidos(validados);
+  AppState.sesion.mesesExonerados = estado.mesesExonerados;
+  actualizarBadgeLicenciaUI();
+}
+
+function renderizarReferidosUI() {
+  const cont = document.getElementById('lista-referidos-mediador');
+  if (!cont) return;
+
+  const estado = calcularEstadoReferidos(AppState.sesion.referidosValidados);
+  const encabezado = `
+    <div class="resumen-referidos">
+      <strong>Validados: ${estado.validados} / ${estado.meta}</strong> ·
+      <span>Faltan ${estado.faltantesParaSiguiente} para +${APP_CONFIG.MESES_EXONERADOS_POR_META} meses exonerados</span> ·
+      <span>Meses exonerados acumulados: <strong>${estado.mesesExonerados}</strong></span>
+    </div>
+  `;
+
+  if (!AppState.referidosLista.length) {
+    cont.innerHTML = `${encabezado}<p class="estado-vacio">Aún no has registrado mediadores recomendados.</p>`;
+    return;
+  }
+
+  cont.innerHTML = encabezado + AppState.referidosLista.map((r) => `
+    <div class="tarjeta-item" data-referido-id="${escapeHtml(r.id)}">
+      <div class="tarjeta-cabecera">
+        <strong>${escapeHtml(r.nombre)}</strong>
+        <span class="badge-estado ${r.validado ? 'activo' : 'pendiente'}">${r.validado ? 'Validado' : 'Pendiente'}</span>
+      </div>
+      <div class="tarjeta-acciones">
+        <button type="button" class="btn-secundario" onclick="alternarValidacionReferido('${escapeHtml(r.id)}')">
+          ${r.validado ? 'Marcar pendiente' : 'Validar inscripción'}
+        </button>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ============================================================================
+// 7. REFRESCO GENERAL DE VISTA AL ACTUALIZAR DATOS
+// ============================================================================
+function refrescarVistasDepositoYTerceros() {
+  renderizarCatalogoRubrosUI();
+  renderizarProveedoresUI();
+  renderizarClientesUI();
+  renderizarAdscripcionesPendientesUI();
+  renderizarCarritoPublicoUI();
+  renderizarPedidosRemotosUI();
+  renderizarDepositoUI();
+  renderizarReferidosUI();
+}
+
+document.addEventListener('DOMContentLoaded', refrescarVistasDepositoYTerceros);
+document.addEventListener('app:datos-actualizados', refrescarVistasDepositoYTerceros);
