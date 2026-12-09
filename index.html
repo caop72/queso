@@ -38,6 +38,8 @@
       position: sticky;
       top: 0;
       z-index: 50;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .topbar-left {
@@ -54,6 +56,19 @@
       padding: 4px 10px;
       border-radius: 999px;
       text-transform: uppercase;
+    }
+
+    .reloj-aeropuerto {
+      background: #111827;
+      color: #facc15;
+      border: 1px solid #374151;
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
     }
 
     .topbar-status {
@@ -399,6 +414,7 @@
       <span class="badge-rol">MEDIADOR ÚNICO</span>
       <strong id="topbar-titulo-vista">Mercancía</strong>
     </div>
+    <div id="reloj-aeropuerto" class="reloj-aeropuerto" aria-label="Fecha y hora del sistema">00:00:0000: 00:00</div>
     <div class="topbar-status">
       <span id="estado-conexion-badge" class="semaforo semaforo-verde">En línea</span>
       <span id="estado-cola-badge" class="muted">Pendientes: 0</span>
@@ -517,7 +533,7 @@
                 </div>
               </div>
               <div class="field">
-                <label for="cmp-unidad">Tipo de Unidad (Compra)</label
+                <label for="cmp-unidad">Tipo de Unidad (Compra)</label>
                 <select id="cmp-unidad"></select>
               </div>
               <div class="field">
@@ -982,6 +998,42 @@
       <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
         <button type="button" id="btn-modal-trazar-ruta" class="btn-primary">Trazar Ruta GPS desde Mediador</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL PARA CREAR / EDITAR RUBRO -->
+  <div id="modal-rubro" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-card">
+      <div class="card-header-flex">
+        <div>
+          <h3 id="modal-rubro-titulo">Nuevo Rubro</h3>
+          <p class="muted">Seleccione las unidades de compra, venta y fraccionamiento.</p>
+        </div>
+        <button type="button" id="btn-cerrar-rubro" class="btn-secondary-outline">Cerrar</button>
+      </div>
+      <form id="form-rubro">
+        <div class="field" style="margin-bottom:12px;">
+          <label for="rubro-nombre">Nombre del Rubro</label>
+          <input type="text" id="rubro-nombre" required placeholder="Ej: Queso de Mano" />
+        </div>
+        <div class="field" style="margin-bottom:12px;">
+          <label>Unidades en Compra</label>
+          <div id="rubro-checks-compra" class="check-group"></div>
+        </div>
+        <div class="field" style="margin-bottom:12px;">
+          <label>Unidades en Venta</label>
+          <div id="rubro-checks-venta" class="check-group"></div>
+        </div>
+        <div class="field" style="margin-bottom:16px;">
+          <label class="check-pill">
+            <input type="checkbox" id="rubro-fraccionamiento" checked />
+            <span>Permitir fraccionamiento / kg detallados</span>
+          </label>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="submit" class="btn-primary">Guardar Rubro</button>
+        </div>
+      </form>
     </div>
   </div>
 
