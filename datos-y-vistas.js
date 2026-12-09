@@ -2023,4 +2023,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   setInterval(tickRelojEnVivo, 1000);
   window.addEventListener("online", () => {
-    actualizar
+    actualizarBadgesRed();
+    procesarColaPendiente();
+  });
+  window.addEventListener("offline", actualizarBadgesRed);
+
+  if (CONFIG.API_URL && navigator.onLine) {
+    procesarColaPendiente().then(() => sincronizarDesdeSheets());
+  }
+});
