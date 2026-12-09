@@ -728,32 +728,42 @@ function normalizarEstadoSheets(st) {
   };
 
   const compras = Array.isArray(st.compras)
-    ? st.compras.map((c, i) => ({
-        ...c,
-        id: c.id || c.id_compra || `lot-sh-${i + 1}`,
-        time: c.time || c.fecha_hora || c.fecha || "",
-        fecha: c.fecha || "",
-        proveedorId: c.proveedorId || c.id_productor || "",
-        proveedorNombre: c.proveedorNombre || c.nombre_productor || c.proveedor || "Proveedor",
-        producto: c.producto || c.variedad || c.rubro || "Producto",
-        unidad: c.unidad || "Paño",
-        cantidad: toNum(c.cantidad, 0),
-        kgPorPano: toNum(c.kgPorPano || c.kg_por_pano, 0),
-        kgTotales: toNum(c.kgTotales || c.kg_totales || c.kilos, 0),
-        precioCompraUsd: toNum(c.precioCompraUsd || c.precio_unitario || c.precio, 0),
-        totalUsd: toNum(c.totalUsd || c.total_usd || c.total, 0),
-        ubicacion: c.ubicacion || c.zona || ""
-      }))
+    ? st.compras.map((c, i) => {
+        const kgTotales = toNum(c.kgTotales ?? c.kg_totales ?? c.kilos, 0);
+        const cantidad = toNum(c.unidades ?? c.cantidad, 0);
+        const totalUsd = toNum(c.total ?? c.totalUsd ?? c.total_usd, 0);
+        const base = kgTotales > 0 ? kgTotales : cantidad;
+        const precioCompraUsd = base > 0 ? Number((totalUsd / base).toFixed(4)) : toNum(c.precioCompraUsd, 0);
+
+        return {
+          ...c,
+          id: String(c.id || c.id_compra || "").trim() || `lot-sh-${i + 1}`,
+          time: c.time || c.fecha_hora || c.fecha || "",
+          fecha: c.fecha || "",
+          proveedorId: c.contraparteId || c.proveedorId || "",
+          proveedorNombre: c.contraparteNombre || c.proveedorNombre || "Proveedor",
+          producto: c.productoNombre || c.producto || "Producto",
+          unidad: c.unidadMedida || c.unidad || "Paño",
+          cantidad,
+          kgPorPano: cantidad > 0 && kgTotales > 0 ? Number((kgTotales / cantidad).toFixed(2)) : toNum(c.kgPorPano, 0),
+          kgTotales,
+          precioCompraUsd,
+          totalUsd,
+          ubicacion: c.gps?.zona || c.ubicacion || "",
+          lat: c.gps?.lat ?? c.lat,
+          lng: c.gps?.lng ?? c.lng
+        };
+      })
     : [];
 
   const ventas = Array.isArray(st.ventas)
     ? st.ventas.map((v, i) => {
-        const kilos = toNum(v.kilos || v.kg, 0);
-        const devKg = toNum(v.devolucionKg || v.devolucion_kg, 0);
-        const precio = toNum(v.precioVentaUsd || v.precio_unitario || v.precio, 0);
-        const totalCalc = Math.max(0, kilos - devKg) * precio;
-        const totalNeto = toNum(v.totalVentaNetoUsd || v.total_venta_usd || v.total, totalCalc);
-        const abonoIni = toNum(v.abonoInicialUsd || v.monto_cobrado_usd || v.abono, 0);
+        const kilos = toNum(v.kilos ?? v.kgTotales ?? v.kg, 0);
+        const devKg = toNum(v.devolucionKg ?? v.mermaKg ?? v.devolucion_kg, 0);
+        const totalNeto = toNum(v.total ?? v.totalVentaNetoUsd ?? v.total_venta_usd, 0);
+        const baseKg = Math.max(0, kilos - devKg);
+        const precio = baseKg > 0 ? Number((totalNeto / baseKg).toFixed(4)) : toNum(v.precioVentaUsd, 0);
+        const abonoIni = toNum(v.abonoInicialUsd ?? v.abono, 0);
         const abonos = Array.isArray(v.abonos)
           ? v.abonos
           : abonoIni > 0
@@ -766,21 +776,23 @@ function normalizarEstadoSheets(st) {
 
         return {
           ...v,
-          id: v.id || v.id_venta || v.id_orden_despacho || `vta-sh-${i + 1}`,
+          id: String(v.id || v.id_venta || "").trim() || `vta-sh-${i + 1}`,
           time: v.time || v.fecha_hora || v.fecha || "",
           fecha: v.fecha || "",
-          clienteId: v.clienteId || v.id_comprador || "",
-          clienteNombre: v.clienteNombre || v.nombre_comprador || v.cliente || "Cliente",
-          producto: v.producto || v.variedad || v.rubro || "Producto",
-          idProducto: v.idProducto || v.id_lote_producto || v.lote || "",
-          unidad: v.unidad || "kg detallados",
+          clienteId: v.contraparteId || v.clienteId || "",
+          clienteNombre: v.contraparteNombre || v.clienteNombre || "Cliente",
+          producto: v.productoNombre || v.producto || "Producto",
+          idProducto: v.idProducto || v.productoId || "",
+          unidad: v.unidadMedida || v.unidad || "kg detallados",
           kilos,
           precioVentaUsd: precio,
           totalVentaNetoUsd: totalNeto,
           abonos,
           restaUsd: resta,
           devolucionKg: devKg,
-          devolucionNota: v.devolucionNota || v.devolucion_nota || ""
+          devolucionNota: v.devolucionNota || v.devolucion_nota || "",
+          lat: v.gps?.lat ?? v.lat,
+          lng: v.gps?.lng ?? v.lng
         };
       })
     : [];
@@ -788,10 +800,10 @@ function normalizarEstadoSheets(st) {
   const gastos = Array.isArray(st.gastos)
     ? st.gastos.map((g, i) => ({
         ...g,
-        id: g.id || g.id_gasto || `gst-sh-${i + 1}`,
+        id: String(g.id || g.id_gasto || "").trim() || `gst-sh-${i + 1}`,
         fecha: g.fecha || g.fecha_hora || "",
         concepto: g.concepto || g.descripcion || "Gasto",
-        monto: toNum(g.monto || g.montoUsd || g.monto_moneda, 0)
+        monto: toNum(g.monto ?? g.total ?? g.montoUsd, 0)
       }))
     : [];
 
