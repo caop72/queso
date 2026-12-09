@@ -1,216 +1,161 @@
-let mapaGuarico = null;
+let mapaInstancia = null;
 let capaMarcadores = null;
-let lineaRuta = null;
+let capaRuta = null;
 
-function getCoordsActuales() {
-  const c = AppState?.coords || AppState?.gps || {};
-  return {
-    lat: typeof c.lat === "number" ? c.lat : 8.9114,
-    lng: typeof c.lng === "number" ? c.lng : -67.3589
+function initMapaGuarico() {
+  const contenedor = document.getElementById("mapa-guarico");
+  if (!contenedor || typeof L === "undefined") return;
+  if (mapaInstancia) return;
+
+  const centro = [
+    AppState.coords?.lat || CONFIG.DEFAULT_COORDS.lat,
+    AppState.coords?.lng || CONFIG.DEFAULT_COORDS.lng
+  ];
+
+  mapaInstancia = L.map("mapa-guarico").setView(centro, 13);
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap",
+    maxZoom: 19
+  }).addTo(mapaInstancia);
+
+  capaMarcadores = L.layerGroup().addTo(mapaInstancia);
+  capaRuta = L.layerGroup().addTo(mapaInstancia);
+
+  document.getElementById("btn-centrar-gps")?.addEventListener("click", () => {
+    const actual = [
+      AppState.coords?.lat || CONFIG.DEFAULT_COORDS.lat,
+      AppState.coords?.lng || CONFIG.DEFAULT_COORDS.lng
+    ];
+    mapaInstancia.setView(actual, 14);
+  });
+}
+
+function distanciaAprox(a, b) {
+  const dLat = (a.lat - b.lat) * 111;
+  const dLng = (a.lng - b.lng) * 111 * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot(dLat, dLng);
+}
+
+function construirPuntosRuta() {
+  const origen = {
+    nombre: "Mediador (Base / GPS)",
+    tipo: "base",
+    lat: AppState.coords?.lat || CONFIG.DEFAULT_COORDS.lat,
+    lng: AppState.coords?.lng || CONFIG.DEFAULT_COORDS.lng
   };
-}
 
-function calcularDistanciaKm(lat1, lng1, lat2, lng2) {
-  const R = 6371;
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const dLat = toRad(Number(lat2) - Number(lat1));
-  const dLng = toRad(Number(lng2) - Number(lng1));
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(Number(lat1))) *
-      Math.cos(toRad(Number(lat2))) *
-      Math.sin(dLng / 2) *
-      Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
+  const paradas = [];
 
-function obtenerPuntosOperativos() {
-  const puntos = [];
-
-  (AppState.proveedores || []).forEach((p) => {
+  AppState.proveedores.forEach((p, i) => {
     if (typeof p.lat === "number" && typeof p.lng === "number") {
-      puntos.push({
-        id: p.id,
-        nombre: p.nombreTienda || "Proveedor",
-        rol: "proveedor",
-        tipoEtiqueta: "Proveedor",
-        telefono: p.telefono || "",
+      paradas.push({
+        nombre: `Proveedor: ${p.nombreTienda}`,
+        tipo: "proveedor",
         lat: p.lat,
-        lng: p.lng,
-        referencia: p.ubicacion || ""
+        lng: p.lng
+      });
+    } else {
+      paradas.push({
+        nombre: `Proveedor: ${p.nombreTienda}`,
+        tipo: "proveedor",
+        lat: origen.lat + 0.004 * (i + 1),
+        lng: origen.lng - 0.003 * (i + 1)
       });
     }
   });
 
-  (AppState.clientes || []).forEach((c) => {
+  AppState.clientes.forEach((c, i) => {
     if (typeof c.lat === "number" && typeof c.lng === "number") {
-      puntos.push({
-        id: c.id,
-        nombre: c.nombreApellidos || "Cliente",
-        rol: "cliente",
-        tipoEtiqueta: "Cliente",
-        telefono: c.telefono || "",
+      paradas.push({
+        nombre: `Cliente: ${c.nombreApellidos}`,
+        tipo: "cliente",
         lat: c.lat,
-        lng: c.lng,
-        referencia: c.ubicacion || ""
+        lng: c.lng
+      });
+    } else {
+      paradas.push({
+        nombre: `Cliente: ${c.nombreApellidos}`,
+        tipo: "cliente",
+        lat: origen.lat - 0.0035 * (i + 1),
+        lng: origen.lng + 0.004 * (i + 1)
       });
     }
   });
 
-  return puntos;
-}
-
-function calcularRutaSugerida() {
-  const origen = getCoordsActuales();
-  const pendientes = [...obtenerPuntosOperativos()];
-  const rutaOrdenada = [];
-
-  let actualLat = origen.lat;
-  let actualLng = origen.lng;
+  const ordenadas = [];
+  const pendientes = [...paradas];
+  let actual = origen;
 
   while (pendientes.length > 0) {
-    let mejorIdx = 0;
-    let menorDist = calcularDistanciaKm(
-      actualLat,
-      actualLng,
-      pendientes[0].lat,
-      pendientes[0].lng
-    );
-
-    for (let i = 1; i < pendientes.length; i++) {
-      const d = calcularDistanciaKm(
-        actualLat,
-        actualLng,
-        pendientes[i].lat,
-        pendientes[i].lng
-      );
-      if (d < menorDist) {
-        menorDist = d;
-        mejorIdx = i;
-      }
-    }
-
-    const elegido = pendientes.splice(mejorIdx, 1)[0];
-    rutaOrdenada.push({
-      ...elegido,
-      distanciaKm: Number(menorDist.toFixed(1))
-    });
-    actualLat = elegido.lat;
-    actualLng = elegido.lng;
+    pendientes.sort((x, y) => distanciaAprox(actual, x) - distanciaAprox(actual, y));
+    const siguiente = pendientes.shift();
+    ordenadas.push(siguiente);
+    actual = siguiente;
   }
 
-  return rutaOrdenada;
+  return [origen, ...ordenadas];
 }
 
-function initMapa() {
-  const mapEl = document.getElementById("mapa-guarico");
-  if (!mapEl || typeof L === "undefined") return;
+function refrescarMapa() {
+  initMapaGuarico();
+  if (!mapaInstancia || !capaMarcadores || !capaRuta) return;
 
-  const coords = getCoordsActuales();
-
-  if (!mapaGuarico) {
-    mapaGuarico = L.map("mapa-guarico").setView([coords.lat, coords.lng], 9);
-
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 18,
-      attribution: "&copy; OpenStreetMap"
-    }).addTo(mapaGuarico);
-
-    capaMarcadores = L.layerGroup().addTo(mapaGuarico);
-  }
-
-  renderMapa();
-}
-
-function renderMapa() {
-  const textoRuta = document.getElementById("ruta-sugerida-texto");
-  const ruta = calcularRutaSugerida();
-
-  if (textoRuta) {
-    if (ruta.length === 0) {
-      textoRuta.textContent =
-        "Sin proveedores o clientes con coordenadas registradas aún.";
-    } else {
-      const pasos = ruta
-        .slice(0, 5)
-        .map((p, idx) => `${idx + 1}. ${p.nombre} (${p.tipoEtiqueta}, ~${p.distanciaKm} km)`)
-        .join(" → ");
-      textoRuta.textContent = `Ruta sugerida por cercanía: ${pasos}`;
-    }
-  }
-
-  if (!mapaGuarico || !capaMarcadores) return;
-
+  mapaInstancia.invalidateSize();
   capaMarcadores.clearLayers();
-  if (lineaRuta) {
-    mapaGuarico.removeLayer(lineaRuta);
-    lineaRuta = null;
-  }
+  capaRuta.clearLayers();
 
-  const actual = getCoordsActuales();
+  const puntos = construirPuntosRuta();
+  const textoRuta = document.getElementById("ruta-sugerida-texto");
 
-  L.circleMarker([actual.lat, actual.lng], {
-    radius: 9,
-    color: "#141414",
-    weight: 2,
-    fillColor: "#ffd400",
-    fillOpacity: 1
-  })
-    .bindPopup("<strong>Punto de partida</strong>")
-    .addTo(capaMarcadores);
-
-  const coordsRuta = [[actual.lat, actual.lng]];
-
-  ruta.forEach((p, index) => {
-    const esProveedor = p.rol === "proveedor";
-    const colorFill = esProveedor ? "#067647" : "#b54708";
-
-    L.circleMarker([p.lat, p.lng], {
+  if (puntos.length <= 1) {
+    L.circleMarker([puntos[0].lat, puntos[0].lng], {
       radius: 8,
-      color: "#141414",
-      weight: 2,
-      fillColor: colorFill,
-      fillOpacity: 0.9
+      color: "#111827",
+      fillColor: "#eab308",
+      fillOpacity: 1
     })
-      .bindPopup(
-        `<strong>#${index + 1} ${p.nombre}</strong><br>` +
-          `Tipo: ${p.tipoEtiqueta}<br>` +
-          (p.telefono ? `Tel: ${p.telefono}<br>` : "") +
-          (p.referencia ? `Ref: ${p.referencia}<br>` : "") +
-          `Distancia tramo: ~${p.distanciaKm} km`
-      )
+      .bindPopup(puntos[0].nombre)
       .addTo(capaMarcadores);
 
-    coordsRuta.push([p.lat, p.lng]);
+    if (textoRuta) {
+      textoRuta.textContent = "Registra proveedores y clientes para trazar ruta sugerida.";
+    }
+    return;
+  }
+
+  puntos.forEach((pt, idx) => {
+    const esBase = pt.tipo === "base";
+    const esProv = pt.tipo === "proveedor";
+    const colorFill = esBase ? "#111827" : esProv ? "#eab308" : "#15803d";
+
+    L.circleMarker([pt.lat, pt.lng], {
+      radius: esBase ? 9 : 7,
+      color: "#ffffff",
+      weight: 2,
+      fillColor: colorFill,
+      fillOpacity: 0.95
+    })
+      .bindPopup(`<strong>${idx === 0 ? "Inicio" : `Parada ${idx}`}</strong><br>${pt.nombre}`)
+      .addTo(capaMarcadores);
   });
 
-  if (coordsRuta.length > 1) {
-    lineaRuta = L.polyline(coordsRuta, {
-      color: "#141414",
-      weight: 3,
-      dashArray: "6, 6"
-    }).addTo(mapaGuarico);
-  }
-}
+  const latlngs = puntos.map((p) => [p.lat, p.lng]);
+  L.polyline(latlngs, {
+    color: "#1f2937",
+    weight: 3,
+    dashArray: "6, 6"
+  }).addTo(capaRuta);
 
-function redibujarMapa() {
-  initMapa();
-  if (mapaGuarico) {
-    mapaGuarico.invalidateSize();
-    renderMapa();
+  mapaInstancia.fitBounds(latlngs, { padding: [30, 30] });
+
+  if (textoRuta) {
+    textoRuta.textContent = `Ruta sugerida (${puntos.length - 1} paradas): ${puntos
+      .map((p) => p.nombre)
+      .join(" → ")}`;
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  initMapa();
-
-  document.getElementById("btn-centrar-gps")?.addEventListener("click", () => {
-    initMapa();
-    const coords = getCoordsActuales();
-    if (mapaGuarico) {
-      mapaGuarico.setView([coords.lat, coords.lng], 12);
-      mapaGuarico.invalidateSize();
-    }
-  });
+  initMapaGuarico();
 });
