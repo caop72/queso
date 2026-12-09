@@ -726,5 +726,47 @@ document.addEventListener("DOMContentLoaded", () => {
   initFormulariosSecundarios();
   if (typeof renderTodo === "function") {
     renderTodo();
+  });
+
+async function sincronizarDesdeSheets() {
+  if (!CONFIG.API_URL) return;
+
+  try {
+    const url =
+      CONFIG.API_URL +
+      (CONFIG.API_URL.indexOf('?') === -1 ? '?' : '&') +
+      'action=syncAll&id_usuario=' +
+      encodeURIComponent(CONFIG.MEDIDOR_ID) +
+      '&pin=' +
+      encodeURIComponent(CONFIG.MEDIDOR_PIN);
+
+    const resp = await fetch(url);
+    const data = await resp.json();
+    if (!data || !data.state) return;
+
+    const st = data.state;
+    if (Array.isArray(st.proveedores) && st.proveedores.length) AppState.proveedores = st.proveedores;
+    if (Array.isArray(st.clientes) && st.clientes.length) AppState.clientes = st.clientes;
+    if (Array.isArray(st.catalogoMercancia) && st.catalogoMercancia.length) AppState.catalogoMercancia = st.catalogoMercancia;
+    if (Array.isArray(st.compras)) AppState.compras = st.compras;
+    if (Array.isArray(st.ventas)) AppState.ventas = st.ventas;
+    if (Array.isArray(st.gastos)) AppState.gastos = st.gastos;
+    if (Array.isArray(st.reclamos)) AppState.reclamos = st.reclamos;
+    if (Array.isArray(st.mensajes)) AppState.mensajes = st.mensajes;
+    if (Array.isArray(st.mermas)) AppState.mermas = st.mermas;
+    if (Array.isArray(st.vehiculos) && st.vehiculos.length) AppState.vehiculos = st.vehiculos;
+
+    saveState();
+    if (typeof renderTodo === 'function') renderTodo();
+  } catch (_) {}
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  asegurarDatosPruebaSiEstaVacio();
+  eliminarBotonesMasProhibidos();
+  initFormulariosSecundarios();
+  if (typeof renderTodo === "function") {
+    renderTodo();
   }
+  sincronizarDesdeSheets();
 });
