@@ -3,715 +3,834 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión Mediador — Queso Artesanal y Mercancía</title>
-  <link rel="stylesheet" href="styles.css" />
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    crossorigin=""
-  />
+  <title>La Quesera — Operación en Vivo</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --ink: #111827;
+      --ink-secondary: #6b7280;
+      --border: #e5e7eb;
+      --accent: #eab308;
+      --accent-dark: #ca8a04;
+      --danger: #dc2626;
+      --ok: #16a34a;
+      --warn: #d97706;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    .topbar {
+      height: 56px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .badge-rol {
+      background: #fef08a;
+      color: #713f12;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .topbar-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .layout {
+      display: flex;
+      min-height: calc(100vh - 56px);
+    }
+
+    .sidebar {
+      width: 220px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 12px 8px;
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      cursor: pointer;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .nav-btn:hover { background: #f3f4f6; }
+    .nav-btn.active {
+      background: var(--accent);
+      color: #111827;
+      font-weight: 700;
+    }
+
+    .main {
+      flex: 1;
+      padding: 20px;
+      max-width: 1280px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .vista { display: none; }
+    .vista.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    }
+
+    .card-header-flex {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .card h2, .card h3 {
+      margin: 0 0 4px 0;
+    }
+
+    .muted {
+      color: var(--ink-secondary);
+      font-size: 13px;
+      margin: 0;
+    }
+
+    .grid-form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 5px;
+    }
+
+    .field input,
+    .field select,
+    .field textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--ink);
+    }
+
+    .field input[readonly] {
+      background: #f9fafb;
+      color: #374151;
+    }
+
+    .inline-plus {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #111827;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover { background: var(--accent-dark); color: #fff; }
+
+    .btn-block {
+      width: 100%;
+      padding: 12px 16px;
+      font-size: 15px;
+    }
+
+    .btn-secondary-outline {
+      background: #fff;
+      color: #111827;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-danger-outline {
+      background: #fff;
+      color: var(--danger);
+      border: 1px solid #fca5a5;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .summary-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .summary-box {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .summary-box .label {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-bottom: 4px;
+    }
+
+    .summary-box .val {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      background: #f9fafb;
+    }
+
+    .check-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .check-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid #d1d5db;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      background: #fff;
+    }
+
+    .time-pill {
+      background: #f3f4f6;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+    }
+
+    .semaforo {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .semaforo-verde { background: #dcfce7; color: #166534; }
+    .semaforo-amarillo { background: #fef3c7; color: #92400e; }
+
+    #map {
+      height: 440px;
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .chat-box {
+      max-height: 320px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #f9fafb;
+      margin-bottom: 12px;
+    }
+
+    .msg-bubble {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 8px;
+      max-width: 80%;
+    }
+
+    .msg-bubble.own {
+      margin-left: auto;
+      background: #fef9c3;
+      border-color: #fde047;
+    }
+
+    .thumb-preview {
+      max-height: 76px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-top: 6px;
+      display: none;
+    }
+
+    @media (max-width: 768px) {
+      .layout { flex-direction: column; }
+      .sidebar { width: 100%; display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+      .nav-btn { width: auto; white-space: nowrap; }
+    }
+  </style>
 </head>
 <body>
-  <div id="app-shell" class="app-shell">
-    <!-- Barra Superior -->
-    <header class="topbar">
-      <button id="btn-toggle-sidebar" class="icon-btn" type="button" aria-label="Abrir menú">
-        ☰
-      </button>
-      <div class="brand-title">
-        <span class="badge-mediador">MEDIADOR ÚNICO</span>
-        <h1 id="titulo-seccion-actual">Mercancía</h1>
-      </div>
-      <div class="topbar-actions">
-        <button id="btn-bloquear-app" class="btn-ghost" type="button">Bloquear</button>
-      </div>
-    </header>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button type="button" id="btn-menu-toggle" class="btn-secondary-outline">☰</button>
+      <span class="badge-rol">MEDIADOR ÚNICO</span>
+      <strong id="topbar-titulo-vista">Mercancía</strong>
+    </div>
+    <div class="topbar-status">
+      <span id="estado-conexion-badge" class="semaforo semaforo-verde">En línea</span>
+      <span id="estado-cola-badge" class="muted">Pendientes: 0</span>
+      <button type="button" id="btn-bloquear-app" class="btn-secondary-outline">Bloquear</button>
+    </div>
+  </header>
 
-    <!-- Menú Lateral -->
-    <aside id="sidebar" class="sidebar">
-      <nav class="nav-list">
-        <button class="nav-item active" data-section="mercancia" type="button">Mercancía</button>
-        <button class="nav-item" data-section="proveedores" type="button">Proveedores</button>
-        <button class="nav-item" data-section="compra" type="button">Compra</button>
-        <button class="nav-item" data-section="deposito" type="button">Depósito</button>
-        <button class="nav-item" data-section="clientes" type="button">Cliente</button>
-        <button class="nav-item" data-section="venta" type="button">Venta</button>
-        <button class="nav-item" data-section="balance" type="button">Balance y Gastos</button>
-        <button class="nav-item" data-section="mapa" type="button">Mapa y Rutas</button>
-        <button class="nav-item" data-section="chat" type="button">Chat Privado</button>
-        <button class="nav-item" data-section="reclamos" type="button">Quejas y Reclamos</button>
-        <button class="nav-item" data-section="vehiculos" type="button">Vehículos y Pólizas</button>
-      </nav>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar-nav">
+      <button type="button" class="nav-btn active" data-vista="vista-mercancia">Mercancía</button>
+      <button type="button" class="nav-btn" data-vista="vista-proveedores">Proveedores</button>
+      <button type="button" class="nav-btn" data-vista="vista-compra">Compra</button>
+      <button type="button" class="nav-btn" data-vista="vista-deposito">Depósito</button>
+      <button type="button" class="nav-btn" data-vista="vista-clientes">Cliente</button>
+      <button type="button" class="nav-btn" data-vista="vista-venta">Venta</button>
+      <button type="button" class="nav-btn" data-vista="vista-balance">Balance y Gastos</button>
+      <button type="button" class="nav-btn" data-vista="vista-mapa">Mapa y Rutas</button>
+      <button type="button" class="nav-btn" data-vista="vista-chat">Chat Privado</button>
+      <button type="button" class="nav-btn" data-vista="vista-reclamos">Quejas y Reclamos</button>
+      <button type="button" class="nav-btn" data-vista="vista-vehiculos">Vehículos y Pólizas</button>
     </aside>
 
-    <!-- Contenido Principal -->
-    <main class="main-content">
-      <!-- 1. MERCANCÍA -->
-      <section id="sec-mercancia" class="section-panel active">
+    <main class="main">
+      <!-- VISTA MERCANCÍA -->
+      <section id="vista-mercancia" class="vista active">
         <div class="card">
-          <div class="card-header-row">
+          <div class="card-header-flex">
             <div>
               <h2>Catálogo Estructural de Mercancía</h2>
               <p class="muted">Configure rubros, unidades de compra, unidades de venta y fraccionamiento por peso.</p>
             </div>
-            <button id="btn-abrir-modal-mercancia" class="btn-primary" type="button">+ Nuevo Rubro</button>
+            <button type="button" id="btn-add-rubro" class="btn-primary">+ Nuevo Rubro</button>
           </div>
-
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Producto / Rubro</th>
-                  <th>Unidades en Compra</th>
-                  <th>Unidades en Venta</th>
-                  <th>Fraccionamiento</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody id="mercancia-tbody"></tbody>
-            </table>
-          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>PRODUCTO / RUBRO</th>
+                <th>UNIDADES EN COMPRA</th>
+                <th>UNIDADES EN VENTA</th>
+                <th>FRACCIONAMIENTO</th>
+                <th>ACCIÓN</th>
+              </tr>
+            </thead>
+            <tbody id="mercancia-tbody"></tbody>
+          </table>
         </div>
       </section>
 
-      <!-- 2. PROVEEDORES -->
-      <section id="sec-proveedores" class="section-panel">
+      <!-- VISTA PROVEEDORES -->
+      <section id="vista-proveedores" class="vista">
         <div class="card">
-          <h2>Registrar / Editar Proveedor</h2>
-          <form id="form-proveedor" class="form-grid">
-            <div class="form-group">
-              <label for="prov-tienda">Nombre de Quesera / Finca / Tienda</label>
-              <input id="prov-tienda" type="text" required placeholder="Ej: Quesera El Samán" />
+          <div class="card-header-flex">
+            <div>
+              <h2>Registrar Proveedor</h2>
+              <p class="muted">Asociación de productor/proveedor con sus rubros.</p>
             </div>
-            <div class="form-group">
-              <label for="prov-telefono">Teléfono</label>
-              <input id="prov-telefono" type="text" required placeholder="Ej: 0414-3101001" />
-            </div>
-            <div class="form-group full-width">
-              <div class="label-row">
-                <label>Productos que suministra</label>
-                <button id="btn-add-tipo-producto" class="btn-secondary btn-sm" type="button">+ Crear Rubro</button>
+            <button type="button" id="btn-prov-add-rubro" class="btn-secondary-outline">+ Nuevo Rubro</button>
+          </div>
+          <form id="form-proveedor">
+            <div class="grid-form">
+              <div class="field">
+                <label for="prov-nombre">Nombre / Finca / Tienda</label>
+                <input type="text" id="prov-nombre" required />
               </div>
-              <div id="prov-productos-checklist" class="checklist-box"></div>
+              <div class="field">
+                <label for="prov-telefono">Teléfono</label>
+                <input type="text" id="prov-telefono" />
+              </div>
             </div>
-            <div class="form-group full-width">
+            <div class="field">
+              <label>Rubros del proveedor</label>
+              <div id="prov-productos-checklist" class="check-group"></div>
+            </div>
+            <div style="margin-top:12px;">
               <button type="submit" class="btn-primary">Guardar Proveedor</button>
             </div>
           </form>
         </div>
-
         <div class="card">
-          <h3>Directorio de Proveedores</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Proveedor</th>
-                  <th>Teléfono</th>
-                  <th>Productos</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody id="proveedores-tbody"></tbody>
-            </table>
-          </div>
+          <h3>Proveedores Registrados</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>PROVEEDOR</th>
+                <th>TELÉFONO</th>
+                <th>RUBROS</th>
+                <th>ACCIÓN</th>
+              </tr>
+            </thead>
+            <tbody id="proveedores-tbody"></tbody>
+          </table>
         </div>
       </section>
 
-      <!-- 3. COMPRA -->
-      <section id="sec-compra" class="section-panel">
+      <!-- VISTA COMPRA -->
+      <section id="vista-compra" class="vista">
         <div class="card">
-          <div class="card-header-row">
-            <h2>Registrar Compra</h2>
-            <span id="cmp-time-badge" class="badge-time">Time: --</span>
+          <div class="card-header-flex">
+            <div>
+              <h2>Registrar Compra</h2>
+              <p class="muted">Seleccione proveedor, producto y unidad configurada, cantidad, kg por unidad, precio de compra ($), foto opcional y geolocalización automática.</p>
+            </div>
+            <span id="cmp-time-badge" class="time-pill">Time: --/--/----</span>
           </div>
-          <p class="muted">Seleccione proveedor, producto y unidad configurada (con opción + para añadir unidad o crear rubro), cantidad, kg por paño si aplica, precio de compra ($), ubicación en mapa y time.</p>
 
-          <form id="form-compra" class="form-grid">
-            <div class="form-group">
-              <label for="cmp-proveedor">Proveedor</label>
-              <select id="cmp-proveedor"></select>
-            </div>
-
-            <div class="form-group">
-              <label for="cmp-producto">Producto del Proveedor</label>
-              <div class="input-with-btn">
-                <select id="cmp-producto"></select>
-                <button id="btn-cmp-add-rubro" class="btn-secondary" type="button" title="Crear nuevo rubro">+</button>
+          <form id="form-compra">
+            <div class="grid-form">
+              <div class="field">
+                <label for="cmp-proveedor">Proveedor</label>
+                <select id="cmp-proveedor"></select>
               </div>
-            </div>
-
-            <div class="form-group">
-              <label for="cmp-unidad">Tipo de Unidad (Compra)</label>
-              <div class="input-with-btn">
+              <div class="field">
+                <label for="cmp-producto">Producto del Proveedor</label>
+                <div class="inline-plus">
+                  <select id="cmp-producto"></select>
+                  <button type="button" id="btn-cmp-add-rubro" class="btn-secondary-outline">+</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="cmp-unidad">Tipo de Unidad (Compra)</label>
                 <select id="cmp-unidad"></select>
-                <button id="btn-cmp-add-unidad" class="btn-secondary" type="button" title="Agregar unidad">+</button>
+              </div>
+              <div class="field">
+                <label for="cmp-cantidad">Cantidad (unidades / paños / cajas)</label>
+                <input type="number" step="any" min="0" id="cmp-cantidad" value="10" />
+              </div>
+              <div class="field">
+                <label for="cmp-kg-unidad">Kg por Paño / Unidad (si aplica)</label>
+                <input type="number" step="any" min="0" id="cmp-kg-unidad" value="2.5" />
               </div>
             </div>
 
-            <div class="form-group">
-              <label for="cmp-cantidad">Cantidad (unidades / paños / cajas)</label>
-              <input id="cmp-cantidad" type="number" step="0.01" min="0" placeholder="Ej: 10" />
+            <div class="grid-form">
+              <div class="field">
+                <label for="cmp-precio-unidad">Precio de Compra ($)</label>
+                <input type="number" step="any" min="0" id="cmp-precio-unidad" value="25" />
+              </div>
+              <div class="field">
+                <label for="cmp-ubicacion">Ubicación Mapa (Automática al guardar)</label>
+                <input type="text" id="cmp-ubicacion" placeholder="Se registra automáticamente al generar compra" readonly />
+              </div>
+              <div class="field">
+                <label for="cmp-time">Time (Fecha y Hora)</label>
+                <input type="text" id="cmp-time" readonly />
+              </div>
+              <div class="field">
+                <label for="cmp-foto">Cámara / Carga de Foto (Opcional)</label>
+                <input type="file" id="cmp-foto" accept="image/*" capture="environment" />
+                <img id="cmp-foto-preview" class="thumb-preview" alt="Vista previa de compra" />
+              </div>
             </div>
 
-            <div class="form-group">
-              <label for="cmp-kg-por-pano">Kg por Paño / Unidad (si aplica)</label>
-              <input id="cmp-kg-por-pano" type="number" step="0.01" min="0" placeholder="Ej: 12.00" />
-            </div>
+            <button type="submit" class="btn-primary btn-block">Guardar Compra</button>
 
-            <div class="form-group">
-              <label for="cmp-precio">Precio de Compra ($)</label>
-              <input id="cmp-precio" type="number" step="0.01" min="0" placeholder="Ej: 3.80" />
-            </div>
-
-            <div class="form-group">
-              <label for="cmp-ubicacion">Ubicación Mapa</label>
-              <input id="cmp-ubicacion" type="text" placeholder="Referencia o coordenadas" />
-            </div>
-
-            <div class="form-group">
-              <label for="cmp-time">Time (Fecha y Hora)</label>
-              <input id="cmp-time" type="text" readonly />
-            </div>
-
-            <div class="form-group full-width">
-              <button type="submit" class="btn-primary">Guardar Compra</button>
+            <div class="summary-row">
+              <div class="summary-box">
+                <div class="label">Total Compra ($)</div>
+                <div id="cmp-total-display" class="val">$625,00</div>
+              </div>
+              <div class="summary-box">
+                <div class="label">Peso Total Calculado (kg)</div>
+                <div id="cmp-peso-display" class="val">25,00 kg</div>
+              </div>
             </div>
           </form>
-
-          <div class="summary-strip">
-            <div class="summary-box">
-              <span class="muted">Total Compra ($)</span>
-              <strong id="cmp-total-usd">$0,00</strong>
-            </div>
-            <div class="summary-box">
-              <span class="muted">Peso Total Calculado (kg)</span>
-              <strong id="cmp-kg-total-display">0,00 kg</strong>
-            </div>
-          </div>
         </div>
 
         <div class="card">
           <h3>Historial de Compras</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Time / Ubicación</th>
-                  <th>Proveedor</th>
-                  <th>Producto / ID</th>
-                  <th>Unidad / Cantidad / Kg</th>
-                  <th>Precio ($) / Total ($)</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody id="compras-tbody"></tbody>
-            </table>
-          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>TIME / UBICACIÓN</th>
+                <th>PROVEEDOR</th>
+                <th>PRODUCTO / ID</th>
+                <th>UNIDAD / CANTIDAD / KG</th>
+                <th>PRECIO ($) / TOTAL ($)</th>
+                <th>ACCIÓN</th>
+              </tr>
+            </thead>
+            <tbody id="compras-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+      <!-- VISTA DEPÓSITO -->
+      <section id="vista-deposito" class="vista">
+        <div class="card">
+          <h2>Depósito / Inventario en Vivo</h2>
+          <p class="muted">Existencias calculadas desde compras, ventas y mermas.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>RUBRO</th>
+                <th>COMPRADO (KG)</th>
+                <th>VENDIDO (KG)</th>
+                <th>MERMA (KG)</th>
+                <th>DISPONIBLE (KG)</th>
+              </tr>
+            </thead>
+            <tbody id="deposito-tbody"></tbody>
+          </table>
         </div>
       </section>
 
-      <!-- 4. DEPÓSITO -->
-      <section id="sec-deposito" class="section-panel">
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <span class="muted">Total Invertido ($)</span>
-            <strong id="dep-total-invertido">$0,00</strong>
-          </div>
-          <div class="kpi-card">
-            <span class="muted">Costo Vendido ($)</span>
-            <strong id="dep-total-costo">$0,00</strong>
-          </div>
-          <div class="kpi-card">
-            <span class="muted">Merma Estimada ($)</span>
-            <strong id="dep-merma-usd">$0,00</strong>
-            <small id="dep-merma-kg" class="muted">0,00 kg</small>
-          </div>
-          <div class="kpi-card">
-            <span class="muted">Ganancia Neta ($)</span>
-            <strong id="dep-ganancia-usd">$0,00</strong>
-          </div>
-        </div>
-
+      <!-- VISTA CLIENTE -->
+      <section id="vista-clientes" class="vista">
         <div class="card">
-          <h2>Control de Depósito, Merma y Rendimiento</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Producto / Lotes</th>
-                  <th>Existencia / Movimiento</th>
-                  <th>Invertido ($)</th>
-                  <th>Costo Vendido ($)</th>
-                  <th>Merma (Kg / $)</th>
-                  <th>Ganancia ($)</th>
-                </tr>
-              </thead>
-              <tbody id="deposito-tbody"></tbody>
-            </table>
+          <div class="card-header-flex">
+            <div>
+              <h2>Registrar Cliente</h2>
+              <p class="muted">Compradores y puntos de entrega.</p>
+            </div>
+            <button type="button" id="btn-cli-add-rubro" class="btn-secondary-outline">+ Nuevo Rubro</button>
           </div>
-        </div>
-      </section>
-
-      <!-- 5. CLIENTE -->
-      <section id="sec-clientes" class="section-panel">
-        <div class="card">
-          <h2>Registrar / Editar Cliente</h2>
-          <form id="form-cliente" class="form-grid">
-            <div class="form-group">
-              <label for="cli-nombre-completo">Nombre y Apellidos</label>
-              <input id="cli-nombre-completo" type="text" required placeholder="Ej: Carlos Mendoza" />
+          <form id="form-cliente">
+            <div class="grid-form">
+              <div class="field">
+                <label for="cli-nombre">Nombre y Apellidos / Comercio</label>
+                <input type="text" id="cli-nombre" required />
+              </div>
+              <div class="field">
+                <label for="cli-cedula">Cédula / RIF</label>
+                <input type="text" id="cli-cedula" />
+              </div>
+              <div class="field">
+                <label for="cli-telefono">Teléfono</label>
+                <input type="text" id="cli-telefono" />
+              </div>
             </div>
-            <div class="form-group">
-              <label for="cli-cedula">Cédula / RIF</label>
-              <input id="cli-cedula" type="text" required placeholder="Ej: V-15234801" />
+            <div class="field">
+              <label>Rubros de interés</label>
+              <div id="cli-productos-checklist" class="check-group"></div>
             </div>
-            <div class="form-group">
-              <label for="cli-telefono">Teléfono</label>
-              <input id="cli-telefono" type="text" required placeholder="Ej: 0414-2110001" />
-            </div>
-            <div class="form-group">
-              <label for="cli-ubicacion">Ubicación / Sector</label>
-              <input id="cli-ubicacion" type="text" placeholder="Ej: Mercado Municipal Local 14" />
-            </div>
-            <div class="form-group">
-              <label for="cli-modalidad-pedido">Modalidad de Pedido</label>
-              <select id="cli-modalidad-pedido">
-                <option value="por_piezas">Por piezas</option>
-                <option value="en_totales">En totales</option>
-              </select>
-            </div>
-            <div class="form-group full-width">
-              <label>Productos de interés</label>
-              <div id="cli-productos-checklist" class="checklist-box"></div>
-            </div>
-            <div class="form-group full-width">
+            <div style="margin-top:12px;">
               <button type="submit" class="btn-primary">Guardar Cliente</button>
             </div>
           </form>
         </div>
-
         <div class="card">
-          <h3>Cartera de Clientes</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Cliente</th>
-                  <th>Cédula / Teléfono</th>
-                  <th>Ubicación</th>
-                  <th>Modalidad / Rubros</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody id="clientes-tbody"></tbody>
-            </table>
-          </div>
+          <h3>Clientes Registrados</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>CLIENTE</th>
+                <th>CÉDULA / RIF</th>
+                <th>TELÉFONO</th>
+                <th>RUBROS</th>
+                <th>ACCIÓN</th>
+              </tr>
+            </thead>
+            <tbody id="clientes-tbody"></tbody>
+          </table>
         </div>
       </section>
 
-      <!-- 6. VENTA -->
-      <section id="sec-venta" class="section-panel">
+      <!-- VISTA VENTA -->
+      <section id="vista-venta" class="vista">
         <div class="card">
-          <div class="card-header-row">
-            <h2>Registrar Venta y Despacho</h2>
-            <span id="vta-time-badge" class="badge-time">Time: --</span>
-          </div>
-
-          <form id="form-venta" class="form-grid">
-            <div class="form-group">
-              <label for="vta-cliente">Cliente</label>
-              <select id="vta-cliente"></select>
-            </div>
-
-            <div class="form-group">
-              <label for="vta-producto">Producto</label>
-              <select id="vta-producto"></select>
-            </div>
-
-            <div class="form-group">
-              <label for="vta-id-producto">ID Producto / Lote</label>
-              <select id="vta-id-producto"></select>
-            </div>
-
-            <div class="form-group">
-              <label for="vta-unidad">Unidad de Venta</label>
-              <div class="input-with-btn">
-                <select id="vta-unidad"></select>
-                <button id="btn-vta-add-unidad" class="btn-secondary" type="button" title="Agregar unidad">+</button>
+          <h2>Registrar Venta</h2>
+          <p class="muted">Despacho de mercancía a clientes con cálculo en USD.</p>
+          <form id="form-venta">
+            <div class="grid-form">
+              <div class="field">
+                <label for="vta-cliente">Cliente</label>
+                <select id="vta-cliente"></select>
+              </div>
+              <div class="field">
+                <label for="vta-producto">Producto</label>
+                <select id="vta-producto"></select>
+              </div>
+              <div class="field">
+                <label for="vta-unidad">Unidad</label>
+                <select id="vta-unidad">
+                  <option value="kg detallados">kg detallados</option>
+                  <option value="Paño">Paño</option>
+                  <option value="Piezas">Piezas</option>
+                  <option value="Cartón">Cartón</option>
+                  <option value="Unidades">Unidades</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="vta-kilos">Kilos / Cantidad</label>
+                <input type="number" step="any" min="0" id="vta-kilos" value="0" />
+              </div>
+              <div class="field">
+                <label for="vta-precio">Precio Venta ($)</label>
+                <input type="number" step="any" min="0" id="vta-precio" value="0" />
+              </div>
+              <div class="field">
+                <label for="vta-abono">Abono Inicial ($)</label>
+                <input type="number" step="any" min="0" id="vta-abono" value="0" />
               </div>
             </div>
-
-            <div class="form-group">
-              <label for="vta-kilos">Kilos / Cantidad Venta</label>
-              <input id="vta-kilos" type="number" step="0.01" min="0" placeholder="Ej: 10.50" />
-            </div>
-
-            <div class="form-group">
-              <label for="vta-precio">Precio de Venta ($)</label>
-              <input id="vta-precio" type="number" step="0.01" min="0" placeholder="Ej: 5.00" />
-            </div>
-
-            <div class="form-group">
-              <label for="vta-abono-monto">Abono Inicial ($)</label>
-              <input id="vta-abono-monto" type="number" step="0.01" min="0" placeholder="0.00" />
-            </div>
-
-            <div class="form-group">
-              <label for="vta-abono-fecha">Fecha Abono</label>
-              <input id="vta-abono-fecha" type="date" />
-            </div>
-
-            <div class="form-group">
-              <label for="vta-devolucion-kg">Devolución / Ajuste (kg)</label>
-              <input id="vta-devolucion-kg" type="number" step="0.01" min="0" placeholder="0.00" />
-            </div>
-
-            <div class="form-group">
-              <label for="vta-devolucion-nota">Nota de Entrega / Devolución</label>
-              <input id="vta-devolucion-nota" type="text" placeholder="Ej: Conforme o motivo de ajuste" />
-            </div>
-
-            <div class="form-group">
-              <label for="vta-foto">Foto Factura / Comprobante</label>
-              <input id="vta-foto" type="file" accept="image/*" />
-            </div>
-
-            <div class="form-group">
-              <label for="vta-time">Time (Fecha y Hora)</label>
-              <input id="vta-time" type="text" readonly />
-            </div>
-
-            <div class="form-group full-width">
-              <button type="submit" class="btn-primary">Guardar Venta</button>
-            </div>
+            <button type="submit" class="btn-primary">Guardar Venta</button>
           </form>
-
-          <div class="summary-strip">
-            <div class="summary-box">
-              <span class="muted">Total Venta Neto ($)</span>
-              <strong id="vta-total-display">$0,00</strong>
-            </div>
-            <div class="summary-box">
-              <span class="muted">Saldo Pendiente / Resta ($)</span>
-              <strong id="vta-resta-display">$0,00</strong>
-            </div>
-          </div>
         </div>
-
         <div class="card">
           <h3>Historial de Ventas</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Time / Foto</th>
-                  <th>Cliente</th>
-                  <th>Producto / Lote</th>
-                  <th>Unidad / Kilos / Precio</th>
-                  <th>Total ($) / Abonos</th>
-                  <th>Resta ($)</th>
-                  <th>Devolución / Nota</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody id="ventas-tbody"></tbody>
-            </table>
-          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>FECHA</th>
+                <th>CLIENTE</th>
+                <th>PRODUCTO</th>
+                <th>KG / UNIDAD</th>
+                <th>TOTAL ($)</th>
+                <th>RESTA ($)</th>
+                <th>ACCIÓN</th>
+              </tr>
+            </thead>
+            <tbody id="ventas-tbody"></tbody>
+          </table>
         </div>
       </section>
 
-      <!-- 7. BALANCE Y GASTOS -->
-      <section id="sec-balance" class="section-panel">
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <span class="muted">Ventas Totales ($)</span>
-            <strong id="kpi-ventas">0,00</strong>
-          </div>
-          <div class="kpi-card">
-            <span class="muted">Compras Totales ($)</span>
-            <strong id="kpi-compras">0,00</strong>
-          </div>
-          <div class="kpi-card">
-            <span class="muted">Gastos + Reclamos ($)</span>
-            <strong id="kpi-gastos">0,00</strong>
-          </div>
-          <div class="kpi-card">
-            <span class="muted">Balance Neto ($)</span>
-            <strong id="kpi-balance">0,00</strong>
+      <!-- VISTA BALANCE Y GASTOS -->
+      <section id="vista-balance" class="vista">
+        <div class="card">
+          <h2>Balance y Gastos</h2>
+          <div class="summary-row">
+            <div class="summary-box">
+              <div class="label">Total Compras ($)</div>
+              <div id="bal-compras" class="val">$0,00</div>
+            </div>
+            <div class="summary-box">
+              <div class="label">Total Ventas ($)</div>
+              <div id="bal-ventas" class="val">$0,00</div>
+            </div>
+            <div class="summary-box">
+              <div class="label">Total Gastos ($)</div>
+              <div id="bal-gastos" class="val">$0,00</div>
+            </div>
           </div>
         </div>
-
         <div class="card">
-          <h2>Registrar / Editar Gasto Operativo</h2>
-          <form id="form-gasto" class="form-grid">
-            <div class="form-group">
-              <label for="gasto-concepto">Concepto</label>
-              <input id="gasto-concepto" type="text" required placeholder="Ej: Combustible ruta Norte" />
+          <h3>Registrar Gasto</h3>
+          <form id="form-gasto" class="grid-form">
+            <div class="field">
+              <label for="gst-concepto">Concepto</label>
+              <input type="text" id="gst-concepto" required />
             </div>
-            <div class="form-group">
-              <label for="gasto-monto">Monto ($)</label>
-              <input id="gasto-monto" type="number" step="0.01" min="0" required placeholder="0.00" />
+            <div class="field">
+              <label for="gst-monto">Monto ($)</label>
+              <input type="number" step="any" min="0" id="gst-monto" required />
             </div>
-            <div class="form-group">
-              <label for="gasto-fecha">Fecha</label>
-              <input id="gasto-fecha" type="date" required />
-            </div>
-            <div class="form-group full-width">
-              <button type="submit" class="btn-primary">Guardar Gasto</button>
+            <div class="field" style="display:flex;align-items:flex-end;">
+              <button type="submit" class="btn-primary btn-block">Guardar Gasto</button>
             </div>
           </form>
-        </div>
-
-        <div class="card">
-          <h3>Registro de Gastos</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Fecha</th>
-                  <th>Concepto</th>
-                  <th>Monto ($)</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody id="gastos-tbody"></tbody>
-            </table>
-          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>FECHA</th>
+                <th>CONCEPTO</th>
+                <th>MONTO ($)</th>
+              </tr>
+            </thead>
+            <tbody id="gastos-tbody"></tbody>
+          </table>
         </div>
       </section>
 
-      <!-- 8. MAPA Y RUTAS -->
-      <section id="sec-mapa" class="section-panel">
+      <!-- VISTA MAPA Y RUTAS -->
+      <section id="vista-mapa" class="vista">
         <div class="card">
-          <div class="card-header-row">
+          <div class="card-header-flex">
             <div>
-              <h2>Mapa Operativo y Ruta Sugerida</h2>
-              <p id="ruta-sugerida-texto" class="muted">Calculando ruta...</p>
+              <h2>Mapa y Rutas Operativas</h2>
+              <p class="muted">Visualización filtrada por proveedores, compradores y compras geolocalizadas.</p>
             </div>
-            <button id="btn-centrar-gps" class="btn-secondary" type="button">Centrar Ubicación</button>
+            <div class="field" style="min-width:210px;margin:0;">
+              <label for="mapa-filtro-tipo">Filtrar marcadores en mapa</label>
+              <select id="mapa-filtro-tipo">
+                <option value="todos">Todos (Proveedores, Compradores, Compras)</option>
+                <option value="proveedores">Proveedores</option>
+                <option value="compradores">Compradores</option>
+                <option value="compras">Compras registradas</option>
+              </select>
+            </div>
           </div>
-          <div id="mapa-guarico" class="mapa-box"></div>
+          <div id="map"></div>
         </div>
       </section>
 
-      <!-- 9. CHAT PRIVADO -->
-      <section id="sec-chat" class="section-panel">
+      <!-- VISTA CHAT PRIVADO -->
+      <section id="vista-chat" class="vista">
         <div class="card">
-          <h2>Chat Directo con Proveedores y Clientes</h2>
-          <div class="form-group">
-            <label for="chat-contacto">Seleccionar Contacto</label>
-            <select id="chat-contacto"></select>
-          </div>
-          <div id="chat-mensajes-box" class="chat-box"></div>
-          <form id="form-chat" class="chat-input-row">
-            <input id="chat-texto" type="text" placeholder="Escribe un mensaje..." required />
+          <h2>Chat Privado</h2>
+          <div id="chat-messages" class="chat-box"></div>
+          <form id="form-chat" style="display:flex;gap:8px;">
+            <input type="text" id="chat-input" placeholder="Escribe un mensaje..." style="flex:1;padding:10px;border:1px solid #d1d5db;border-radius:8px;" />
             <button type="submit" class="btn-primary">Enviar</button>
           </form>
         </div>
       </section>
 
-      <!-- 10. QUEJAS Y RECLAMOS -->
-      <section id="sec-reclamos" class="section-panel">
+      <!-- VISTA QUEJAS Y RECLAMOS -->
+      <section id="vista-reclamos" class="vista">
         <div class="card">
-          <h2>Registrar Queja o Reclamo</h2>
-          <form id="form-reclamo" class="form-grid">
-            <div class="form-group">
-              <label for="rcl-tipo">Tipo</label>
-              <select id="rcl-tipo">
-                <option value="venta">Venta / Cliente</option>
-                <option value="compra">Compra / Proveedor</option>
-              </select>
+          <h2>Quejas y Reclamos</h2>
+          <form id="form-reclamo" class="grid-form">
+            <div class="field">
+              <label for="rec-cliente">Cliente</label>
+              <select id="rec-cliente"></select>
             </div>
-            <div class="form-group">
-              <label for="rcl-referencia">Referencia (Lote / Venta)</label>
-              <select id="rcl-referencia"></select>
+            <div class="field">
+              <label for="rec-motivo">Motivo</label>
+              <input type="text" id="rec-motivo" required />
             </div>
-            <div class="form-group">
-              <label for="rcl-kilos">Kilos Afectados</label>
-              <input id="rcl-kilos" type="number" step="0.01" min="0" value="0" />
+            <div class="field">
+              <label for="rec-monto">Monto ($)</label>
+              <input type="number" step="any" min="0" id="rec-monto" value="0" />
             </div>
-            <div class="form-group">
-              <label for="rcl-monto">Ajuste / Monto ($)</label>
-              <input id="rcl-monto" type="number" step="0.01" min="0" value="0" />
-            </div>
-            <div class="form-group full-width">
-              <label for="rcl-motivo">Motivo / Observación</label>
-              <input id="rcl-motivo" type="text" required placeholder="Describa el reclamo o ajuste" />
-            </div>
-            <div class="form-group full-width">
-              <button type="submit" class="btn-primary">Guardar Reclamo</button>
+            <div class="field" style="display:flex;align-items:flex-end;">
+              <button type="submit" class="btn-primary btn-block">Registrar Reclamo</button>
             </div>
           </form>
-        </div>
-
-        <div class="card">
-          <h3>Historial de Reclamos</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Fecha</th>
-                  <th>Tipo / Ref</th>
-                  <th>Motivo</th>
-                  <th>Kilos / Monto ($)</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody id="reclamos-tbody"></tbody>
-            </table>
-          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>FECHA</th>
+                <th>CLIENTE</th>
+                <th>MOTIVO</th>
+                <th>MONTO ($)</th>
+                <th>ESTADO</th>
+              </tr>
+            </thead>
+            <tbody id="reclamos-tbody"></tbody>
+          </table>
         </div>
       </section>
 
-      <!-- 11. VEHÍCULOS Y PÓLIZAS -->
-      <section id="sec-vehiculos" class="section-panel">
+      <!-- VISTA VEHÍCULOS Y PÓLIZAS -->
+      <section id="vista-vehiculos" class="vista">
         <div class="card">
-          <h2>Registrar / Editar Vehículo y Póliza</h2>
-          <form id="form-vehiculo" class="form-grid">
-            <div class="form-group">
+          <h2>Vehículos y Pólizas</h2>
+          <form id="form-vehiculo" class="grid-form">
+            <div class="field">
               <label for="veh-placa">Placa</label>
-              <input id="veh-placa" type="text" required placeholder="Ej: AA101BC" />
+              <input type="text" id="veh-placa" required />
             </div>
-            <div class="form-group">
-              <label for="veh-marca-modelo">Marca y Modelo</label>
-              <input id="veh-marca-modelo" type="text" required placeholder="Ej: Toyota Hilux 2019" />
+            <div class="field">
+              <label for="veh-modelo">Modelo</label>
+              <input type="text" id="veh-modelo" />
             </div>
-            <div class="form-group">
-              <label for="veh-aseguradora">Aseguradora</label>
-              <input id="veh-aseguradora" type="text" required placeholder="Ej: Seguros Horizonte" />
+            <div class="field">
+              <label for="veh-poliza">Póliza</label>
+              <input type="text" id="veh-poliza" />
             </div>
-            <div class="form-group">
-              <label for="veh-poliza">N° de Póliza</label>
-              <input id="veh-poliza" type="text" required placeholder="Ej: POL-1001" />
+            <div class="field">
+              <label for="veh-vencimiento">Vencimiento</label>
+              <input type="date" id="veh-vencimiento" />
             </div>
-            <div class="form-group">
-              <label for="veh-cobertura">Cobertura</label>
-              <select id="veh-cobertura">
-                <option value="Cobertura Amplia">Cobertura Amplia</option>
-                <option value="Pérdida Total + RCV">Pérdida Total + RCV</option>
-                <option value="Responsabilidad Civil (RCV)">Responsabilidad Civil (RCV)</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="veh-vencimiento">Vencimiento Póliza</label>
-              <input id="veh-vencimiento" type="date" required />
-            </div>
-            <div class="form-group">
-              <label for="veh-km">Kilometraje Actual</label>
-              <input id="veh-km" type="number" min="0" value="0" />
-            </div>
-            <div class="form-group">
-              <label for="veh-mantenimiento">Último Mantenimiento</label>
-              <input id="veh-mantenimiento" type="date" required />
-            </div>
-            <div class="form-group full-width">
-              <button type="submit" class="btn-primary">Guardar Vehículo y Póliza</button>
+            <div class="field" style="display:flex;align-items:flex-end;">
+              <button type="submit" class="btn-primary btn-block">Guardar Vehículo</button>
             </div>
           </form>
-        </div>
-
-        <div class="card">
-          <h3>Flota y Estado de Pólizas</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Vehículo</th>
-                  <th>Aseguradora / Póliza</th>
-                  <th>Cobertura</th>
-                  <th>Estado Póliza</th>
-                  <th>Km / Mantenimiento</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody id="vehiculos-tbody"></tbody>
-            </table>
-          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>PLACA</th>
+                <th>MODELO</th>
+                <th>PÓLIZA</th>
+                <th>VENCIMIENTO</th>
+                <th>ESTADO</th>
+              </tr>
+            </thead>
+            <tbody id="vehiculos-tbody"></tbody>
+          </table>
         </div>
       </section>
     </main>
   </div>
 
-  <!-- Modal Mercancía -->
-  <div id="modal-mercancia" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3 id="modal-mercancia-title">Configurar Rubro de Mercancía</h3>
-        <button id="btn-close-modal-mercancia" class="icon-btn" type="button">✕</button>
-      </div>
-      <form id="form-modal-mercancia" class="form-grid">
-        <div class="form-group full-width">
-          <label for="merc-nombre">Nombre del Rubro / Producto</label>
-          <input id="merc-nombre" type="text" required placeholder="Ej: Queso Duro Llanero o Huevos Criollos" />
-        </div>
-
-        <div class="form-group full-width">
-          <div class="label-row">
-            <label>Unidades permitidas en Compra</label>
-            <button id="btn-modal-add-unidad-compra" class="btn-secondary btn-sm" type="button">+ Unidad Compra</button>
-          </div>
-          <div id="merc-unidades-compra-box" class="checklist-box"></div>
-        </div>
-
-        <div class="form-group full-width">
-          <div class="label-row">
-            <label>Unidades permitidas en Venta</label>
-            <button id="btn-modal-add-unidad-venta" class="btn-secondary btn-sm" type="button">+ Unidad Venta</button>
-          </div>
-          <div id="merc-unidades-venta-box" class="checklist-box"></div>
-        </div>
-
-        <div class="form-group full-width">
-          <button type="submit" class="btn-primary">Guardar Rubro</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Modal Abono Venta -->
-  <div id="modal-abono-venta" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Registrar Abono a Venta</h3>
-        <button id="btn-close-modal-abono" class="icon-btn" type="button">✕</button>
-      </div>
-      <p id="modal-abono-contexto" class="muted"></p>
-      <form id="form-abono-venta" class="form-grid">
-        <input id="abn-venta-id" type="hidden" />
-        <div class="form-group">
-          <label for="abn-monto">Monto del Abono ($)</label>
-          <input id="abn-monto" type="number" step="0.01" min="0.01" required />
-        </div>
-        <div class="form-group">
-          <label for="abn-fecha">Fecha del Abono</label>
-          <input id="abn-fecha" type="date" required />
-        </div>
-        <div class="form-group full-width">
-          <button type="submit" class="btn-primary">Registrar Abono</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Pantalla de Bloqueo -->
-  <div id="lock-screen" class="lock-screen hidden">
-    <div class="lock-card">
-      <h2>Aplicación Bloqueada</h2>
-      <p class="muted">Ingrese su PIN de mediador para continuar.</p>
-      <form id="form-unlock">
-        <input id="unlock-pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" required />
-        <button type="submit" class="btn-primary full-width">Desbloquear</button>
-      </form>
-      <p id="unlock-error" class="error-text"></p>
-    </div>
-  </div>
-
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="app.js"></script>
-  <script src="deposito-terceros.js"></script>
-  <script src="operaciones.js"></script>
-  <script src="mapa-rutas.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="datos-y-vistas.js"></script>
 </body>
 </html>
