@@ -165,6 +165,10 @@
       color: var(--ink);
     }
 
+    .field select[multiple] {
+      min-height: 86px;
+    }
+
     .field input[readonly] {
       background: #f9fafb;
       color: #374151;
@@ -307,6 +311,12 @@
       width: 100%;
       border-radius: 10px;
       border: 1px solid var(--border);
+    }
+
+    .mapa-filtros-debajo {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
     }
 
     .chat-box {
@@ -494,7 +504,7 @@
                 <input type="number" step="any" min="0" id="cmp-precio-unidad" value="25" />
               </div>
               <div class="field">
-                <label for="cmp-ubicacion">Ubicación Mapa (Automática al guardar)</label>
+                <label for="cmp-ubicacion">GeoUbicación</label>
                 <input type="text" id="cmp-ubicacion" placeholder="Se registra automáticamente al generar compra" readonly />
               </div>
               <div class="field">
@@ -724,10 +734,10 @@
           <div class="card-header-flex">
             <div>
               <h2>Mapa y Rutas Operativas</h2>
-              <p class="muted">Visualización filtrada por proveedores, compradores y compras geolocalizadas.</p>
+              <p class="muted">Visualización filtrada por rango de fechas, proveedores, compradores y compras por ID.</p>
             </div>
             <div class="field" style="min-width:210px;margin:0;">
-              <label for="mapa-filtro-tipo">Filtrar marcadores en mapa</label>
+              <label for="mapa-filtro-tipo">Capa principal</label>
               <select id="mapa-filtro-tipo">
                 <option value="todos">Todos (Proveedores, Compradores, Compras)</option>
                 <option value="proveedores">Proveedores</option>
@@ -736,7 +746,78 @@
               </select>
             </div>
           </div>
+
           <div id="map"></div>
+
+          <div class="mapa-filtros-debajo">
+            <div class="grid-form">
+              <div class="field">
+                <label for="mapa-fecha-desde">Desde</label>
+                <input type="date" id="mapa-fecha-desde" />
+              </div>
+              <div class="field">
+                <label for="mapa-fecha-hasta">Hasta</label>
+                <input type="date" id="mapa-fecha-hasta" />
+              </div>
+              <div class="field">
+                <label for="mapa-modo-prov">Proveedores</label>
+                <select id="mapa-modo-prov">
+                  <option value="todos">Todos</option>
+                  <option value="uno">Uno en particular</option>
+                  <option value="algunos">Algunos (selección múltiple)</option>
+                  <option value="ninguno">Ninguno</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="mapa-modo-cli">Compradores</label>
+                <select id="mapa-modo-cli">
+                  <option value="todos">Todos</option>
+                  <option value="uno">Uno en particular</option>
+                  <option value="algunos">Algunos (selección múltiple)</option>
+                  <option value="ninguno">Ninguno</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-form">
+              <div class="field" id="mapa-wrap-prov-uno" style="display:none;">
+                <label for="mapa-prov-uno">Proveedor en particular</label>
+                <select id="mapa-prov-uno"></select>
+              </div>
+              <div class="field" id="mapa-wrap-prov-algunos" style="display:none;">
+                <label for="mapa-prov-algunos">Algunos proveedores (Ctrl/Cmd para varios)</label>
+                <select id="mapa-prov-algunos" multiple></select>
+              </div>
+              <div class="field" id="mapa-wrap-cli-uno" style="display:none;">
+                <label for="mapa-cli-uno">Comprador en particular</label>
+                <select id="mapa-cli-uno"></select>
+              </div>
+              <div class="field" id="mapa-wrap-cli-algunos" style="display:none;">
+                <label for="mapa-cli-algunos">Algunos compradores (Ctrl/Cmd para varios)</label>
+                <select id="mapa-cli-algunos" multiple></select>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+              <button type="button" id="btn-mapa-aplicar" class="btn-primary">Aplicar Filtros</button>
+              <button type="button" id="btn-mapa-limpiar" class="btn-secondary-outline">Limpiar Filtros</button>
+            </div>
+
+            <h3 style="margin-bottom:8px;">Compras / Actividades por ID en Mapa</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>FECHA / TIME</th>
+                  <th>PROVEEDOR</th>
+                  <th>RUBRO / KG</th>
+                  <th>TOTAL ($)</th>
+                  <th>ACCIÓN</th>
+                </tr>
+              </thead>
+              <tbody id="mapa-compras-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
