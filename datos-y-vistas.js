@@ -1573,41 +1573,58 @@ function initNavegacion() {
 }
 
 function configurarEventosModalRubro() {
-  document.getElementById("btn-cerrar-rubro")?.addEventListener("click", () => {
-    document.getElementById("modal-rubro")?.classList.remove("open");
-  });
+  if (window.__modalRubroDelegacionLista) return;
+  window.__modalRubroDelegacionLista = true;
 
-  document.getElementById("btn-agregar-unidad-compra")?.addEventListener("click", () => {
-    agregarUnidadEscritaEnModal("compra");
-  });
+  document.addEventListener("click", (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target) return;
 
-  document.getElementById("btn-agregar-unidad-venta")?.addEventListener("click", () => {
-    agregarUnidadEscritaEnModal("venta");
-  });
-
-  document.getElementById("rubro-nueva-unidad-compra")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+    if (target.closest("#btn-agregar-unidad-compra")) {
       e.preventDefault();
       agregarUnidadEscritaEnModal("compra");
+      return;
+    }
+
+    if (target.closest("#btn-agregar-unidad-venta")) {
+      e.preventDefault();
+      agregarUnidadEscritaEnModal("venta");
+      return;
+    }
+
+    if (target.closest("#btn-cerrar-rubro")) {
+      e.preventDefault();
+      document.getElementById("modal-rubro")?.classList.remove("open");
     }
   });
 
-  document.getElementById("rubro-nueva-unidad-venta")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const active = document.activeElement;
+    if (!active) return;
+
+    if (active.id === "rubro-nueva-unidad-compra") {
+      e.preventDefault();
+      agregarUnidadEscritaEnModal("compra");
+    } else if (active.id === "rubro-nueva-unidad-venta") {
       e.preventDefault();
       agregarUnidadEscritaEnModal("venta");
     }
   });
 
-  document.getElementById("rubro-nombre")?.addEventListener("input", (e) => {
-    const esQuesoDuro = String(e.target.value || "").trim().toLowerCase() === "queso duro";
+  document.addEventListener("input", (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target || target.id !== "rubro-nombre") return;
+    const esQuesoDuro = String(target.value || "").trim().toLowerCase() === "queso duro";
     if (esQuesoDuro) {
       _unidadesCompraTemporales = ["Paño"];
     }
     pintarChecksModalRubro(esQuesoDuro);
   });
 
-  document.getElementById("form-rubro")?.addEventListener("submit", (e) => {
+  document.addEventListener("submit", (e) => {
+    const form = e.target instanceof HTMLFormElement ? e.target : null;
+    if (!form || form.id !== "form-rubro") return;
     e.preventDefault();
 
     if ((document.getElementById("rubro-nueva-unidad-compra")?.value || "").trim()) {
