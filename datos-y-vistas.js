@@ -1953,6 +1953,7 @@ async function sincronizarDesdeSheets() {
   } catch (_) {}
 }
 
+// ===== 1. FORMATO DE TIEMPO dd:mm:aaaa: hh:mm EN COMPRA Y VENTA =====
 function ahoraAeropuerto() {
   const d = new Date();
   const dd = String(d.getDate()).padStart(2, "0");
@@ -1965,33 +1966,132 @@ function ahoraAeropuerto() {
 
 function tickRelojEnVivo() {
   const txtAero = ahoraAeropuerto();
-  const txtFull = ahoraTexto();
-  const elAero = document.getElementById("reloj-aeropuerto");
   const inp = document.getElementById("cmp-time");
   const inpVta = document.getElementById("vta-time");
-  if (elAero) elAero.textContent = txtAero;
-  if (inp) inp.value = txtFull;
-  if (inpVta) inpVta.value = txtFull;
+  if (inp) inp.value = txtAero;
+  if (inpVta) inpVta.value = txtAero;
 }
 
+// ===== 2. MODAL VISUAL DE RUBROS CON CASILLAS (SIN COMAS NI PROMPT) =====
+let _rubroEditandoNombre = "";
+
+function poblarChecksModalRubro(selCompra = [], selVenta = [], esQuesoDuro = false) {
+  const contCompra = document.getElementById("rubro-checks-compra");
+  const contVenta = document.getElementById("rubro-checks-venta");
+  if (!contCompra || !contVenta) return;
+
+  const baseCompra = esQuesoDuro
+    ? ["Paño"]
+    : Array.from(new Set([...(AppState.unidadesCompraCatalogo || ["Paño", "Piezas", "Caja", "Saco", "Bolsa", "Unidades"]), ...selCompra]));
+  const baseVenta = Array.from(
+    new Set([...(AppState.unidadesVentaCatalogo || ["Paño", "Piezas", "kg detallados", "Cartón", "Saco", "Unidades"]), ...selVenta])
+  );
+
+  contCompra.innerHTML = "";
+  baseCompra.forEach((u) => {
+    const lbl = document.createElement("label");
+    lbl.className = "check-pill";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = u;
+    cb.checked = esQuesoDuro ? u === "Paño" : selCompra.includes(u);
+    cb.disabled = esQuesoDuro;
+    const sp = document.createElement("span");
+    sp.textContent = u;
+    lbl.append(cb, sp);
+    contCompra.appendChild(lbl);
+  });
+
+  contVenta.innerHTML = "";
+  baseVenta.forEach((u) => {
+    const lbl = document.createElement("label");
+    lbl.className = "check-pill";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = u;
+    cb.checked = selVenta.includes(u);
+    const sp = document.createElement("span");
+    sp.textContent = u;
+    lbl.append(cb, sp);
+    contVenta.appendChild(lbl);
+  });
+}
+
+window.abrirModalNuevoRubro = function abrirModalNuevoRubro() {
+  _rubroEditandoNombre = "";
+  const modal = document.getElementById("modal-rubro");
+  const titulo = document.getElementById("modal-rubro-titulo");
+  const inpNombre = document.getElementById("rubro-nombre");
+  const chkFrac = document.getElementById("rubro-fraccionamiento");
+
+  if (titulo) titulo.textContent = "Nuevo Rubro";
+  if (inpNombre) inpNombre.value = "";
+  if (chkFrac) chkFrac.checked = true;
+  poblarChecksModalRubro(["Paño", "Piezas"], ["Paño", "Piezas", "kg detallados"], false);
+  modal?.classList.add("open");
+};
+
+window.editarRubroCatalogo = function editarRubroCatalogo(nombreActual) {
+  const item = (AppState.catalogoMercancia || []).find(
+    (r) => String(r.nombre || "").trim().toLowerCase() === String(nombreActual || "").trim().toLowerCase()
+  );
+  if (!item) return;
+
+  _rubroEditandoNombre = item.nombre;
+  const esQuesoDuro = String(item.nombre || "").trim().toLowerCase() === "queso duro";
+  const modal = document.getElementById("modal-rubro");
+  const titulo = document.getElementById("modal-rubro-titulo");
+  const inpNombre = document.getElementById("rubro-nombre");
+  const chkFrac = document.getElementById("rubro-fraccionamiento");
+
+  if (titulo) titulo.textContent = `Editar Rubro · ${item.nombre}`;
+  if (inpNombre) inpNombre.value = item.nombre;
+  if (chkFrac) chkFrac.checked = Boolean(item.permiteDetallado);
+  poblarChecksModalRubro(item.unidadesCompra || [], item.unidadesVenta || [], esQuesoDuro);
+  modal?.classList.add("open");
+};
+
 document.addEventListener("DOMContentLoaded", () => {
-  cargarStateLocal();
-  asegurarCatalogosBase();
-  rescatarRespaldoSiEstaVacio();
-  eliminarBotonesMasProhibidos();
-  initNavegacion();
-  initFormulariosSecundarios();
-  tickRelojEnVivo();
-  setInterval(tickRelojEnVivo, 1000);
-  capturarGeolocalizacionActual().then((med) => {
-    const coordsEl = document.getElementById("ruta-mediador-coords");
-    if (coordsEl) coordsEl.textContent = `Ubicación mediador: ${med.lat.toFixed(5)}, ${med.lng.toFixed(5)}`;
+  document.getElementById("btn-cerrar-rubro")?.addEventListener("click", () => {
+    document.getElementById("modal-rubro")?.classList.remove("open");
   });
-  window.addEventListener("online", () => {
-    procesarColaPendiente();
+
+  document.getElementById("rubro-nombre")?.addEventListener("input", (e) => {
+    const esQuesoDuro = String(e.target.value || "").trim().toLowerCase() === "queso duro";
+    if (esQuesoDuro) {
+      poblarChecksModalRubro(["Paño"], ["Paño", "kg detallados"], true);
+    }
   });
-  window.addEventListener("offline", actualizarBadgesRed);
-  renderTodo();
-  procesarColaPendiente();
-  sincronizarDesdeSheets();
+
+  document.getElementById("form-rubro")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nombre = (document.getElementById("rubro-nombre")?.value || "").trim();
+    if (!nombre) return;
+
+    const uCompra = Array.from(
+      document.querySelectorAll('#rubro-checks-compra input[type="checkbox"]:checked')
+    ).map((cb) => cb.value);
+
+    const uVenta = Array.from(
+      document.querySelectorAll('#rubro-checks-venta input[type="checkbox"]:checked')
+    ).map((cb) => cb.value);
+
+    const permiteDetallado = Boolean(document.getElementById("rubro-fraccionamiento")?.checked);
+
+    if (_rubroEditandoNombre && _rubroEditandoNombre.toLowerCase() !== nombre.toLowerCase()) {
+      AppState.catalogoMercancia = (AppState.catalogoMercancia || []).filter(
+        (r) => String(r.nombre || "").trim().toLowerCase() !== _rubroEditandoNombre.toLowerCase()
+      );
+    }
+
+    registrarRubroEnCatalogo(
+      nombre,
+      uCompra.length ? uCompra : ["Paño"],
+      uVenta.length ? uVenta : ["Paño", "kg detallados"],
+      permiteDetallado
+    );
+
+    _rubroEditandoNombre = "";
+    document.getElementById("modal-rubro")?.classList.remove("open");
+  });
 });
