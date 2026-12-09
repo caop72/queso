@@ -591,7 +591,6 @@ window.actualizarMapaYSubvistas = function actualizarMapaYSubvistas() {
     window._mapaOperativo.fitBounds(puntos, { padding: [30, 30], maxZoom: 12 });
   }
 };
-
 function initFormulariosSecundarios() {
   eliminarBotonesMasProhibidos();
 
@@ -720,24 +719,16 @@ function initFormulariosSecundarios() {
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  asegurarDatosPruebaSiEstaVacio();
-  eliminarBotonesMasProhibidos();
-  initFormulariosSecundarios();
-  if (typeof renderTodo === "function") {
-    renderTodo();
-  });
-
 async function sincronizarDesdeSheets() {
   if (!CONFIG.API_URL) return;
 
   try {
     const url =
       CONFIG.API_URL +
-      (CONFIG.API_URL.indexOf('?') === -1 ? '?' : '&') +
-      'action=syncAll&id_usuario=' +
+      (CONFIG.API_URL.indexOf("?") === -1 ? "?" : "&") +
+      "action=syncAll&id_usuario=" +
       encodeURIComponent(CONFIG.MEDIDOR_ID) +
-      '&pin=' +
+      "&pin=" +
       encodeURIComponent(CONFIG.MEDIDOR_PIN);
 
     const resp = await fetch(url);
@@ -757,7 +748,7 @@ async function sincronizarDesdeSheets() {
     if (Array.isArray(st.vehiculos) && st.vehiculos.length) AppState.vehiculos = st.vehiculos;
 
     saveState();
-    if (typeof renderTodo === 'function') renderTodo();
+    if (typeof renderTodo === "function") renderTodo();
   } catch (_) {}
 }
 
