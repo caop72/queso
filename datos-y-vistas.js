@@ -11,6 +11,7 @@ window.AppState = window.AppState || {
   pinAcceso: "1234",
   tasaCambio: 48.5,
   coords: { lat: 9.9115, lng: -67.3536 },
+  mediadorCoords: null,
   catalogoMercancia: [
     {
       nombre: "Queso Duro Llanero",
@@ -87,6 +88,8 @@ window.AppState = window.AppState || {
 };
 
 let _fotoCompraDataUrl = "";
+let _actividadEnfocadaId = "";
+let _destinoRutaActivo = null;
 
 function uid(pref = "id") {
   return `${pref}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -446,14 +449,27 @@ window.renderProveedores = function renderProveedores() {
   (AppState.proveedores || []).forEach((p) => {
     const prods = Array.isArray(p.productos) && p.productos.length > 0 ? p.productos.join(", ") : "Todos";
     const tr = document.createElement("tr");
+    tr.title = `Proveedor: ${p.nombreTienda} · Tel: ${p.telefono || "—"} · Rubros: ${prods}`;
     tr.innerHTML = `
       <td><strong>${p.nombreTienda}</strong></td>
       <td>${p.telefono || "—"}</td>
       <td>${prods}</td>
-      <td>
+      <td style="white-space:nowrap;">
+        <button type="button" class="btn-secondary-outline btn-det-prov">Detalles</button>
+        <button type="button" class="btn-secondary-outline btn-ruta-prov">Ruta GPS</button>
         <button type="button" class="btn-danger-outline btn-del-prov">Eliminar</button>
       </td>
     `;
+    tr.querySelector(".btn-det-prov")?.addEventListener("click", () => {
+      window.abrirDetalleActividad("proveedor", p.id);
+    });
+    tr.querySelector(".btn-ruta-prov")?.addEventListener("click", () => {
+      window.trazarRutaDesdeMediador({
+        titulo: `Proveedor: ${p.nombreTienda}`,
+        lat: Number(p.lat),
+        lng: Number(p.lng)
+      });
+    });
     tr.querySelector(".btn-del-prov")?.addEventListener("click", () => {
       if (!confirm(`¿Eliminar proveedor "${p.nombreTienda}"?`)) return;
       AppState.proveedores = AppState.proveedores.filter((x) => x.id !== p.id);
@@ -472,15 +488,28 @@ window.renderClientes = function renderClientes() {
   (AppState.clientes || []).forEach((c) => {
     const prods = Array.isArray(c.productos) && c.productos.length > 0 ? c.productos.join(", ") : "Todos";
     const tr = document.createElement("tr");
+    tr.title = `Comprador: ${c.nombreApellidos} · CI/RIF: ${c.cedula || "—"} · Tel: ${c.telefono || "—"}`;
     tr.innerHTML = `
       <td><strong>${c.nombreApellidos}</strong></td>
       <td>${c.cedula || "—"}</td>
       <td>${c.telefono || "—"}</td>
       <td>${prods}</td>
-      <td>
+      <td style="white-space:nowrap;">
+        <button type="button" class="btn-secondary-outline btn-det-cli">Detalles</button>
+        <button type="button" class="btn-secondary-outline btn-ruta-cli">Ruta GPS</button>
         <button type="button" class="btn-danger-outline btn-del-cli">Eliminar</button>
       </td>
     `;
+    tr.querySelector(".btn-det-cli")?.addEventListener("click", () => {
+      window.abrirDetalleActividad("cliente", c.id);
+    });
+    tr.querySelector(".btn-ruta-cli")?.addEventListener("click", () => {
+      window.trazarRutaDesdeMediador({
+        titulo: `Comprador: ${c.nombreApellidos}`,
+        lat: Number(c.lat),
+        lng: Number(c.lng)
+      });
+    });
     tr.querySelector(".btn-del-cli")?.addEventListener("click", () => {
       if (!confirm(`¿Eliminar cliente "${c.nombreApellidos}"?`)) return;
       AppState.clientes = AppState.clientes.filter((x) => x.id !== c.id);
@@ -520,9 +549,9 @@ function refrescarSelectsCompraVenta() {
   const selProdVta = document.getElementById("vta-producto");
   const selCliRec = document.getElementById("rec-cliente");
 
+  const provs = AppState.proveedores || [];
   if (selProv) {
     const prev = selProv.value;
-    const provs = AppState.proveedores || [];
     selProv.innerHTML = provs.length
       ? provs.map((p) => `<option value="${p.id}">${p.nombreTienda}</option>`).join("")
       : `<option value="">Proveedor general</option>`;
@@ -574,14 +603,45 @@ function refrescarSelectsCompraVenta() {
     selProdVta.innerHTML = disponibles.map((p) => `<option value="${p}">${p}</option>`).join("");
     if (prev && disponibles.includes(prev)) selProdVta.value = prev;
   }
+
+  const provUno = document.getElementById("mapa-prov-uno");
+  const provAlgunos = document.getElementById("mapa-prov-algunos");
+  const cliUno = document.getElementById("mapa-cli-uno");
+  const cliAlgunos = document.getElementById("mapa-cli-algunos");
+
+  if (provUno) {
+    const prev = provUno.value;
+    provUno.innerHTML = provs.map((p) => `<option value="${p.id}">${p.nombreTienda}</option>`).join("");
+    if (prev && Array.from(provUno.options).some((o) => o.value === prev)) provUno.value = prev;
+  }
+  if (provAlgunos) {
+    const prevSel = Array.from(provAlgunos.selectedOptions || []).map((o) => o.value);
+    provAlgunos.innerHTML = provs.map((p) => `<option value="${p.id}">${p.nombreTienda}</option>`).join("");
+    Array.from(provAlgunos.options).forEach((o) => {
+      o.selected = prevSel.includes(o.value);
+    });
+  }
+  if (cliUno) {
+    const prev = cliUno.value;
+    cliUno.innerHTML = clientes.map((c) => `<option value="${c.id}">${c.nombreApellidos}</option>`).join("");
+    if (prev && Array.from(cliUno.options).some((o) => o.value === prev)) cliUno.value = prev;
+  }
+  if (cliAlgunos) {
+    const prevSel = Array.from(cliAlgunos.selectedOptions || []).map((o) => o.value);
+    cliAlgunos.innerHTML = clientes.map((c) => `<option value="${c.id}">${c.nombreApellidos}</option>`).join("");
+    Array.from(cliAlgunos.options).forEach((o) => {
+      o.selected = prevSel.includes(o.value);
+    });
+  }
 }
 
 function capturarGeolocalizacionActual(timeoutMs = 6000) {
   return new Promise((resolve) => {
+    const base = AppState.mediadorCoords || AppState.coords || { lat: 9.9115, lng: -67.3536 };
     const fallback = {
-      lat: Number(AppState.coords?.lat) || 9.9115,
-      lng: Number(AppState.coords?.lng) || -67.3536,
-      zona: `${Number(AppState.coords?.lat || 9.9115).toFixed(4)}, ${Number(AppState.coords?.lng || -67.3536).toFixed(4)}`
+      lat: Number(base.lat) || 9.9115,
+      lng: Number(base.lng) || -67.3536,
+      zona: `${Number(base.lat || 9.9115).toFixed(4)}, ${Number(base.lng || -67.3536).toFixed(4)}`
     };
 
     if (!navigator.geolocation) {
@@ -605,6 +665,8 @@ function capturarGeolocalizacionActual(timeoutMs = 6000) {
         const lat = Number(pos.coords.latitude.toFixed(6));
         const lng = Number(pos.coords.longitude.toFixed(6));
         AppState.coords = { lat, lng };
+        AppState.mediadorCoords = { lat, lng };
+        saveState();
         resolve({
           lat,
           lng,
@@ -621,6 +683,129 @@ function capturarGeolocalizacionActual(timeoutMs = 6000) {
     );
   });
 }
+
+function calcularDistanciaKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+window.trazarRutaDesdeMediador = async function trazarRutaDesdeMediador(destino) {
+  if (!destino || typeof destino.lat !== "number" || typeof destino.lng !== "number" || Number.isNaN(destino.lat) || Number.isNaN(destino.lng)) {
+    alert("Este registro no tiene coordenadas GPS válidas.");
+    return;
+  }
+
+  const btnMapa = document.querySelector('.nav-btn[data-vista="vista-mapa"]');
+  if (btnMapa && !document.getElementById("vista-mapa")?.classList.contains("active")) {
+    btnMapa.click();
+  }
+
+  const med = await capturarGeolocalizacionActual();
+  _destinoRutaActivo = {
+    titulo: destino.titulo || "Destino",
+    lat: Number(destino.lat),
+    lng: Number(destino.lng)
+  };
+
+  const distKm = calcularDistanciaKm(med.lat, med.lng, _destinoRutaActivo.lat, _destinoRutaActivo.lng);
+  const velocidadPromedioKmH = 38;
+  const minutosEstimados = Math.max(1, Math.round((distKm / velocidadPromedioKmH) * 60));
+
+  const coordsEl = document.getElementById("ruta-mediador-coords");
+  const badgeEl = document.getElementById("ruta-estimacion-badge");
+  const infoEl = document.getElementById("ruta-destino-info");
+
+  if (coordsEl) coordsEl.textContent = `Ubicación mediador: ${med.lat.toFixed(5)}, ${med.lng.toFixed(5)}`;
+  if (badgeEl) badgeEl.textContent = `Distancia: ${fmtNum(distKm, 2)} km · Tiempo: ~${minutosEstimados} min`;
+  if (infoEl) {
+    infoEl.textContent = `Destino: ${_destinoRutaActivo.titulo} (${_destinoRutaActivo.lat.toFixed(5)}, ${_destinoRutaActivo.lng.toFixed(5)}) — Estimado por carretera a ~${velocidadPromedioKmH} km/h.`;
+  }
+
+  actualizarMapaYSubvistas();
+};
+
+window.abrirDetalleActividad = function abrirDetalleActividad(tipo, id) {
+  const modal = document.getElementById("modal-detalle-actividad");
+  const tituloEl = document.getElementById("modal-detalle-titulo");
+  const subEl = document.getElementById("modal-detalle-subtitulo");
+  const cuerpoEl = document.getElementById("modal-detalle-cuerpo");
+  const btnRuta = document.getElementById("btn-modal-trazar-ruta");
+  if (!modal || !cuerpoEl) return;
+
+  let html = "";
+  let destinoRuta = null;
+
+  if (tipo === "compra") {
+    const c = (AppState.compras || []).find((x) => x.id === id);
+    if (!c) return;
+    if (tituloEl) tituloEl.textContent = `Compra · ${c.id}`;
+    if (subEl) subEl.textContent = `${c.time || c.fecha || "—"}`;
+    destinoRuta = { titulo: `Compra ${c.id} (${c.proveedorNombre})`, lat: Number(c.lat), lng: Number(c.lng) };
+    html = `
+      <p><strong>Proveedor:</strong> ${c.proveedorNombre || "Proveedor"}</p>
+      <p><strong>Producto:</strong> ${c.producto || "—"} (${c.unidad || "Piezas"})</p>
+      <p><strong>Cantidad / Peso:</strong> ${fmtNum(c.cantidad, 0)} und · <strong>${fmtNum(c.kgTotales, 2)} kg</strong></p>
+      <p><strong>Precio / Total:</strong> ${fmtUSD(c.precioCompraUsd)} / <strong>${fmtUSD(c.totalUsd)}</strong></p>
+      <p><strong>GeoUbicación:</strong> ${c.ubicacion || `${c.lat}, ${c.lng}`}</p>
+      ${c.fotoDataUrl ? `<p><img src="${c.fotoDataUrl}" alt="Foto compra" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid #e5e7eb;" /></p>` : ""}
+    `;
+  } else if (tipo === "venta") {
+    const v = (AppState.ventas || []).find((x) => x.id === id);
+    if (!v) return;
+    if (tituloEl) tituloEl.textContent = `Venta · ${v.id}`;
+    if (subEl) subEl.textContent = `${v.time || v.fecha || "—"}`;
+    destinoRuta = { titulo: `Venta ${v.id} (${v.clienteNombre})`, lat: Number(v.lat), lng: Number(v.lng) };
+    html = `
+      <p><strong>Comprador / Cliente:</strong> ${v.clienteNombre || "Cliente"}</p>
+      <p><strong>Producto:</strong> ${v.producto || "—"} (${v.unidad || "kg"})</p>
+      <p><strong>Cantidad / Kg:</strong> ${fmtNum(v.kilos, 2)}</p>
+      <p><strong>Total / Resta:</strong> <strong>${fmtUSD(v.totalVentaNetoUsd)}</strong> / ${fmtUSD(v.restaUsd)}</p>
+      <p><strong>GeoUbicación:</strong> ${v.ubicacion || (v.lat && v.lng ? `${v.lat}, ${v.lng}` : "—")}</p>
+    `;
+  } else if (tipo === "proveedor") {
+    const p = (AppState.proveedores || []).find((x) => x.id === id);
+    if (!p) return;
+    if (tituloEl) tituloEl.textContent = `Proveedor · ${p.nombreTienda}`;
+    if (subEl) subEl.textContent = `ID: ${p.id}`;
+    destinoRuta = { titulo: `Proveedor: ${p.nombreTienda}`, lat: Number(p.lat), lng: Number(p.lng) };
+    html = `
+      <p><strong>Nombre:</strong> ${p.nombreTienda}</p>
+      <p><strong>Teléfono:</strong> ${p.telefono || "—"}</p>
+      <p><strong>Rubros:</strong> ${(p.productos || []).join(", ") || "Todos"}</p>
+      <p><strong>Coordenadas:</strong> ${p.lat ?? "—"}, ${p.lng ?? "—"}</p>
+    `;
+  } else if (tipo === "cliente") {
+    const c = (AppState.clientes || []).find((x) => x.id === id);
+    if (!c) return;
+    if (tituloEl) tituloEl.textContent = `Comprador · ${c.nombreApellidos}`;
+    if (subEl) subEl.textContent = `ID: ${c.id}`;
+    destinoRuta = { titulo: `Comprador: ${c.nombreApellidos}`, lat: Number(c.lat), lng: Number(c.lng) };
+    html = `
+      <p><strong>Nombre:</strong> ${c.nombreApellidos}</p>
+      <p><strong>Cédula / RIF:</strong> ${c.cedula || "—"}</p>
+      <p><strong>Teléfono:</strong> ${c.telefono || "—"}</p>
+      <p><strong>Coordenadas:</strong> ${c.lat ?? "—"}, ${c.lng ?? "—"}</p>
+    `;
+  }
+
+  cuerpoEl.innerHTML = html;
+  if (btnRuta) {
+    btnRuta.onclick = () => {
+      modal.classList.remove("open");
+      if (destinoRuta) {
+        window.trazarRutaDesdeMediador(destinoRuta);
+      }
+    };
+  }
+  modal.classList.add("open");
+};
 
 async function enviarOperacionAlBackend(payload) {
   if (!CONFIG.API_URL || !navigator.onLine) {
@@ -677,6 +862,15 @@ async function procesarColaPendiente() {
   }
 }
 
+window.enfocarCompraEnMapa = function enfocarCompraEnMapa(idCompra) {
+  _actividadEnfocadaId = String(idCompra || "").trim();
+  const btnMapa = document.querySelector('.nav-btn[data-vista="vista-mapa"]');
+  if (btnMapa && !document.getElementById("vista-mapa")?.classList.contains("active")) {
+    btnMapa.click();
+  }
+  actualizarMapaYSubvistas();
+};
+
 window.renderCompras = function renderCompras() {
   const tbody = document.getElementById("compras-tbody");
   if (!tbody) return;
@@ -685,6 +879,7 @@ window.renderCompras = function renderCompras() {
   (AppState.compras || []).forEach((c) => {
     const tr = document.createElement("tr");
     const ubiTxt = c.ubicacion || (c.lat && c.lng ? `${Number(c.lat).toFixed(4)}, ${Number(c.lng).toFixed(4)}` : "—");
+    tr.title = `Compra ${c.id} · Proveedor: ${c.proveedorNombre} · ${c.producto} · ${fmtUSD(c.totalUsd)}`;
     const fotoHtml = c.fotoDataUrl
       ? `<div style="margin-top:4px;"><img src="${c.fotoDataUrl}" alt="Foto compra" style="width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb;" /></div>`
       : "";
@@ -702,13 +897,22 @@ window.renderCompras = function renderCompras() {
       </td>
       <td>${c.unidad || "Piezas"} · ${fmtNum(c.cantidad, 0)} und · <strong>${fmtNum(c.kgTotales, 2)} kg</strong></td>
       <td>${fmtUSD(c.precioCompraUsd)} / <strong>${fmtUSD(c.totalUsd)}</strong></td>
-      <td>
+      <td style="white-space:nowrap;">
+        <button type="button" class="btn-secondary-outline btn-det-cmp">Detalles</button>
+        <button type="button" class="btn-secondary-outline btn-ver-mapa">Ver en mapa</button>
         <button type="button" class="btn-danger-outline btn-del-cmp">Eliminar</button>
       </td>
     `;
+    tr.querySelector(".btn-det-cmp")?.addEventListener("click", () => {
+      window.abrirDetalleActividad("compra", c.id);
+    });
+    tr.querySelector(".btn-ver-mapa")?.addEventListener("click", () => {
+      window.enfocarCompraEnMapa(c.id);
+    });
     tr.querySelector(".btn-del-cmp")?.addEventListener("click", () => {
       if (!confirm(`¿Eliminar compra ${c.id}?`)) return;
       AppState.compras = AppState.compras.filter((x) => x.id !== c.id);
+      if (_actividadEnfocadaId === c.id) _actividadEnfocadaId = "";
       saveState();
       renderTodo();
     });
@@ -759,20 +963,37 @@ window.renderVentas = function renderVentas() {
 
   (AppState.ventas || []).forEach((v) => {
     const tr = document.createElement("tr");
+    const ubiTxt = v.ubicacion || (v.lat && v.lng ? `${Number(v.lat).toFixed(4)}, ${Number(v.lng).toFixed(4)}` : "—");
+    tr.title = `Venta ${v.id} · Comprador: ${v.clienteNombre} · ${v.producto} · ${fmtUSD(v.totalVentaNetoUsd)}`;
     tr.innerHTML = `
-      <td>${v.time || v.fecha || "—"}</td>
+      <td>
+        <div><strong>${v.time || v.fecha || "—"}</strong></div>
+        <div class="muted">${ubiTxt}</div>
+      </td>
       <td><strong>${v.clienteNombre || "Cliente"}</strong></td>
-      <td>${v.producto || "Producto"}</td>
+      <td>
+        <div><strong>${v.producto || "Producto"}</strong></div>
+        <div class="muted">${v.id}</div>
+      </td>
       <td>${fmtNum(v.kilos, 2)} ${v.unidad || "kg"}</td>
       <td><strong>${fmtUSD(v.totalVentaNetoUsd)}</strong></td>
       <td>${fmtUSD(v.restaUsd)}</td>
-      <td>
+      <td style="white-space:nowrap;">
+        <button type="button" class="btn-secondary-outline btn-det-vta">Detalles</button>
+        <button type="button" class="btn-secondary-outline btn-ver-mapa-vta">Ver en mapa</button>
         <button type="button" class="btn-danger-outline btn-del-vta">Eliminar</button>
       </td>
     `;
+    tr.querySelector(".btn-det-vta")?.addEventListener("click", () => {
+      window.abrirDetalleActividad("venta", v.id);
+    });
+    tr.querySelector(".btn-ver-mapa-vta")?.addEventListener("click", () => {
+      window.enfocarCompraEnMapa(v.id);
+    });
     tr.querySelector(".btn-del-vta")?.addEventListener("click", () => {
       if (!confirm(`¿Eliminar venta ${v.id}?`)) return;
       AppState.ventas = AppState.ventas.filter((x) => x.id !== v.id);
+      if (_actividadEnfocadaId === v.id) _actividadEnfocadaId = "";
       saveState();
       renderTodo();
     });
@@ -859,7 +1080,43 @@ window.renderChat = function renderChat() {
   box.scrollTop = box.scrollHeight;
 };
 
+function sincronizarVisibilidadSubfiltrosMapa() {
+  const modoProv = document.getElementById("mapa-modo-prov")?.value || "todos";
+  const modoCli = document.getElementById("mapa-modo-cli")?.value || "todos";
+
+  const wProvUno = document.getElementById("mapa-wrap-prov-uno");
+  const wProvAlg = document.getElementById("mapa-wrap-prov-algunos");
+  const wCliUno = document.getElementById("mapa-wrap-cli-uno");
+  const wCliAlg = document.getElementById("mapa-wrap-cli-algunos");
+
+  if (wProvUno) wProvUno.style.display = modoProv === "uno" ? "" : "none";
+  if (wProvAlg) wProvAlg.style.display = modoProv === "algunos" ? "" : "none";
+  if (wCliUno) wCliUno.style.display = modoCli === "uno" ? "" : "none";
+  if (wCliAlg) wCliAlg.style.display = modoCli === "algunos" ? "" : "none";
+}
+
+function dentroDeRangoFecha(fechaStr, desdeStr, hastaStr) {
+  const f = String(fechaStr || "").slice(0, 10);
+  if (desdeStr && (!f || f < desdeStr)) return false;
+  if (hastaStr && (!f || f > hastaStr)) return false;
+  return true;
+}
+
+function cumpleFiltroEntidad(modo, idEntidad, nombreEntidad, selUnoId, selAlgunosIds) {
+  if (modo === "ninguno") return false;
+  if (modo === "todos") return true;
+  if (modo === "uno") {
+    return (idEntidad && idEntidad === selUnoId) || (nombreEntidad && nombreEntidad === selUnoId);
+  }
+  if (modo === "algunos") {
+    return selAlgunosIds.includes(idEntidad) || selAlgunosIds.includes(nombreEntidad);
+  }
+  return true;
+}
+
 window.actualizarMapaYSubvistas = function actualizarMapaYSubvistas() {
+  sincronizarVisibilidadSubfiltrosMapa();
+
   const mapEl = document.getElementById("map");
   if (!mapEl || typeof L === "undefined") return;
 
@@ -874,6 +1131,7 @@ window.actualizarMapaYSubvistas = function actualizarMapaYSubvistas() {
       attribution: "&copy; OpenStreetMap"
     }).addTo(window._mapaOperativo);
     window._mapaMarkersLayer = L.layerGroup().addTo(window._mapaOperativo);
+    window._mapaRouteLayer = L.layerGroup().addTo(window._mapaOperativo);
   }
 
   setTimeout(() => {
@@ -881,43 +1139,179 @@ window.actualizarMapaYSubvistas = function actualizarMapaYSubvistas() {
   }, 80);
 
   window._mapaMarkersLayer.clearLayers();
-  const filtro = document.getElementById("mapa-filtro-tipo")?.value || "todos";
-  const puntos = [];
+  window._mapaRouteLayer.clearLayers();
 
-  if (filtro === "todos" || filtro === "proveedores") {
+  const capa = document.getElementById("mapa-filtro-tipo")?.value || "todos";
+  const desde = document.getElementById("mapa-fecha-desde")?.value || "";
+  const hasta = document.getElementById("mapa-fecha-hasta")?.value || "";
+
+  const modoProv = document.getElementById("mapa-modo-prov")?.value || "todos";
+  const provUnoVal = document.getElementById("mapa-prov-uno")?.value || "";
+  const provAlgVals = Array.from(document.getElementById("mapa-prov-algunos")?.selectedOptions || []).map((o) => o.value);
+
+  const modoCli = document.getElementById("mapa-modo-cli")?.value || "todos";
+  const cliUnoVal = document.getElementById("mapa-cli-uno")?.value || "";
+  const cliAlgVals = Array.from(document.getElementById("mapa-cli-algunos")?.selectedOptions || []).map((o) => o.value);
+
+  const puntos = [];
+  let puntoEnfocado = null;
+
+  if (capa === "todos" || capa === "proveedores") {
     (AppState.proveedores || []).forEach((p) => {
+      if (!cumpleFiltroEntidad(modoProv, p.id, p.nombreTienda, provUnoVal, provAlgVals)) return;
       if (typeof p.lat === "number" && typeof p.lng === "number" && !Number.isNaN(p.lat) && !Number.isNaN(p.lng)) {
-        L.marker([p.lat, p.lng])
-          .bindPopup(`<strong>Proveedor:</strong> ${p.nombreTienda}<br>Tel: ${p.telefono || "—"}`)
-          .addTo(window._mapaMarkersLayer);
+        const marker = L.marker([p.lat, p.lng], { title: `Proveedor: ${p.nombreTienda}` }).bindPopup(
+          `<strong>Proveedor:</strong> ${p.nombreTienda}<br>Tel: ${p.telefono || "—"}`
+        );
+        marker.on("click", () => window.abrirDetalleActividad("proveedor", p.id));
+        marker.addTo(window._mapaMarkersLayer);
         puntos.push([p.lat, p.lng]);
       }
     });
   }
 
-  if (filtro === "todos" || filtro === "compradores") {
+  if (capa === "todos" || capa === "compradores") {
     (AppState.clientes || []).forEach((c) => {
+      if (!cumpleFiltroEntidad(modoCli, c.id, c.nombreApellidos, cliUnoVal, cliAlgVals)) return;
       if (typeof c.lat === "number" && typeof c.lng === "number" && !Number.isNaN(c.lat) && !Number.isNaN(c.lng)) {
-        L.marker([c.lat, c.lng])
-          .bindPopup(`<strong>Cliente:</strong> ${c.nombreApellidos}<br>RIF/CI: ${c.cedula || "—"}`)
-          .addTo(window._mapaMarkersLayer);
+        const marker = L.marker([c.lat, c.lng], { title: `Comprador: ${c.nombreApellidos}` }).bindPopup(
+          `<strong>Comprador:</strong> ${c.nombreApellidos}<br>CI/RIF: ${c.cedula || "—"}`
+        );
+        marker.on("click", () => window.abrirDetalleActividad("cliente", c.id));
+        marker.addTo(window._mapaMarkersLayer);
         puntos.push([c.lat, c.lng]);
       }
     });
   }
 
-  if (filtro === "todos" || filtro === "compras") {
-    (AppState.compras || []).forEach((cmp) => {
+  const comprasFiltradas = (AppState.compras || []).filter((cmp) => {
+    const fechaOk = dentroDeRangoFecha(cmp.fecha, desde, hasta);
+    const provOk = cumpleFiltroEntidad(modoProv, cmp.proveedorId, cmp.proveedorNombre, provUnoVal, provAlgVals);
+    return fechaOk && provOk;
+  });
+
+  const ventasFiltradas = (AppState.ventas || []).filter((vta) => {
+    const fechaOk = dentroDeRangoFecha(vta.fecha, desde, hasta);
+    const cliOk = cumpleFiltroEntidad(modoCli, vta.clienteId, vta.clienteNombre, cliUnoVal, cliAlgVals);
+    return fechaOk && cliOk;
+  });
+
+  if (capa === "todos" || capa === "compras") {
+    comprasFiltradas.forEach((cmp) => {
       if (typeof cmp.lat === "number" && typeof cmp.lng === "number" && !Number.isNaN(cmp.lat) && !Number.isNaN(cmp.lng)) {
-        L.marker([cmp.lat, cmp.lng])
-          .bindPopup(`<strong>Compra:</strong> ${cmp.producto} (${fmtNum(cmp.kgTotales, 2)} kg)<br>Proveedor: ${cmp.proveedorNombre}<br>Total: ${fmtUSD(cmp.totalUsd)}`)
-          .addTo(window._mapaMarkersLayer);
+        const marker = L.marker([cmp.lat, cmp.lng], {
+          title: `Compra ${cmp.id} · Proveedor: ${cmp.proveedorNombre} · ${fmtUSD(cmp.totalUsd)}`
+        }).bindPopup(
+          `<strong>ID:</strong> ${cmp.id}<br><strong>Compra:</strong> ${cmp.producto} (${fmtNum(cmp.kgTotales, 2)} kg)<br>Proveedor: ${cmp.proveedorNombre}<br>Total: ${fmtUSD(cmp.totalUsd)}`
+        );
+        marker.on("click", () => window.abrirDetalleActividad("compra", cmp.id));
+        marker.addTo(window._mapaMarkersLayer);
         puntos.push([cmp.lat, cmp.lng]);
+        if (_actividadEnfocadaId && cmp.id === _actividadEnfocadaId) {
+          puntoEnfocado = [cmp.lat, cmp.lng];
+          marker.openPopup();
+        }
       }
     });
   }
 
-  if (puntos.length > 0) {
+  if (capa === "todos" || capa === "ventas") {
+    ventasFiltradas.forEach((vta) => {
+      if (typeof vta.lat === "number" && typeof vta.lng === "number" && !Number.isNaN(vta.lat) && !Number.isNaN(vta.lng)) {
+        const marker = L.marker([vta.lat, vta.lng], {
+          title: `Venta ${vta.id} · Comprador: ${vta.clienteNombre} · ${fmtUSD(vta.totalVentaNetoUsd)}`
+        }).bindPopup(
+          `<strong>ID:</strong> ${vta.id}<br><strong>Venta:</strong> ${vta.producto} (${fmtNum(vta.kilos, 2)} ${vta.unidad || "kg"})<br>Comprador: ${vta.clienteNombre}<br>Total: ${fmtUSD(vta.totalVentaNetoUsd)}`
+        );
+        marker.on("click", () => window.abrirDetalleActividad("venta", vta.id));
+        marker.addTo(window._mapaMarkersLayer);
+        puntos.push([vta.lat, vta.lng]);
+        if (_actividadEnfocadaId && vta.id === _actividadEnfocadaId) {
+          puntoEnfocado = [vta.lat, vta.lng];
+          marker.openPopup();
+        }
+      }
+    });
+  }
+
+  const med = AppState.mediadorCoords;
+  if (med && typeof med.lat === "number" && typeof med.lng === "number" && !Number.isNaN(med.lat) && !Number.isNaN(med.lng)) {
+    L.circleMarker([med.lat, med.lng], { radius: 8, color: "#111827", fillColor: "#eab308", fillOpacity: 1 })
+      .bindPopup("<strong>Mediador (GPS Satelital)</strong>")
+      .addTo(window._mapaRouteLayer);
+    if (_destinoRutaActivo) {
+      L.polyline(
+        [
+          [med.lat, med.lng],
+          [_destinoRutaActivo.lat, _destinoRutaActivo.lng]
+        ],
+        { color: "#ca8a04", weight: 4, dashArray: "6, 6" }
+      ).addTo(window._mapaRouteLayer);
+      puntos.push([med.lat, med.lng], [_destinoRutaActivo.lat, _destinoRutaActivo.lng]);
+    }
+  }
+
+  const tbodyMapa = document.getElementById("mapa-compras-tbody");
+  if (tbodyMapa) {
+    tbodyMapa.innerHTML = "";
+    const filas = [
+      ...comprasFiltradas.map((c) => ({
+        tipo: "compra",
+        id: c.id,
+        etiquetaTipo: `Compra · ${c.time || c.fecha || "—"}`,
+        contraparte: c.proveedorNombre || "Proveedor",
+        rubroKg: `${c.producto || "—"} · ${fmtNum(c.kgTotales, 2)} kg`,
+        total: c.totalUsd,
+        lat: c.lat,
+        lng: c.lng
+      })),
+      ...ventasFiltradas.map((v) => ({
+        tipo: "venta",
+        id: v.id,
+        etiquetaTipo: `Venta · ${v.time || v.fecha || "—"}`,
+        contraparte: v.clienteNombre || "Cliente",
+        rubroKg: `${v.producto || "—"} · ${fmtNum(v.kilos, 2)} ${v.unidad || "kg"}`,
+        total: v.totalVentaNetoUsd,
+        lat: v.lat,
+        lng: v.lng
+      }))
+    ];
+
+    filas.forEach((f) => {
+      const tr = document.createElement("tr");
+      tr.title = `${f.id} · ${f.contraparte} · ${f.rubroKg} · ${fmtUSD(f.total)}`;
+      tr.innerHTML = `
+        <td><strong>${f.id}</strong></td>
+        <td>${f.etiquetaTipo}</td>
+        <td>${f.contraparte}</td>
+        <td>${f.rubroKg}</td>
+        <td><strong>${fmtUSD(f.total)}</strong></td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn-secondary-outline btn-ubicar-id">Ubicar ID</button>
+          <button type="button" class="btn-secondary-outline btn-ruta-fila">Ruta GPS</button>
+          <button type="button" class="btn-secondary-outline btn-det-fila">Detalles</button>
+        </td>
+      `;
+      tr.querySelector(".btn-ubicar-id")?.addEventListener("click", () => {
+        window.enfocarCompraEnMapa(f.id);
+      });
+      tr.querySelector(".btn-ruta-fila")?.addEventListener("click", () => {
+        window.trazarRutaDesdeMediador({
+          titulo: `${f.id} (${f.contraparte})`,
+          lat: Number(f.lat),
+          lng: Number(f.lng)
+        });
+      });
+      tr.querySelector(".btn-det-fila")?.addEventListener("click", () => {
+        window.abrirDetalleActividad(f.tipo, f.id);
+      });
+      tbodyMapa.appendChild(tr);
+    });
+  }
+
+  if (puntoEnfocado) {
+    window._mapaOperativo.setView(puntoEnfocado, 14);
+  } else if (puntos.length > 0) {
     window._mapaOperativo.fitBounds(puntos, { padding: [30, 30], maxZoom: 12 });
   }
 };
@@ -969,7 +1363,46 @@ function initNavegacion() {
     sb.style.display = sb.style.display === "none" ? "" : "none";
   });
 
-  document.getElementById("mapa-filtro-tipo")?.addEventListener("change", () => {
+  document.getElementById("btn-cerrar-detalle")?.addEventListener("click", () => {
+    document.getElementById("modal-detalle-actividad")?.classList.remove("open");
+  });
+
+  document.getElementById("btn-gps-mediador")?.addEventListener("click", async () => {
+    const med = await capturarGeolocalizacionActual();
+    const coordsEl = document.getElementById("ruta-mediador-coords");
+    if (coordsEl) coordsEl.textContent = `Ubicación mediador: ${med.lat.toFixed(5)}, ${med.lng.toFixed(5)}`;
+    actualizarMapaYSubvistas();
+  });
+
+  [
+    "mapa-filtro-tipo",
+    "mapa-modo-prov",
+    "mapa-modo-cli",
+    "mapa-prov-uno",
+    "mapa-cli-uno"
+  ].forEach((id) => {
+    document.getElementById(id)?.addEventListener("change", () => {
+      _actividadEnfocadaId = "";
+      actualizarMapaYSubvistas();
+    });
+  });
+
+  document.getElementById("btn-mapa-aplicar")?.addEventListener("click", () => {
+    _actividadEnfocadaId = "";
+    actualizarMapaYSubvistas();
+  });
+
+  document.getElementById("btn-mapa-limpiar")?.addEventListener("click", () => {
+    _actividadEnfocadaId = "";
+    _destinoRutaActivo = null;
+    const d = document.getElementById("mapa-fecha-desde");
+    const h = document.getElementById("mapa-fecha-hasta");
+    const mp = document.getElementById("mapa-modo-prov");
+    const mc = document.getElementById("mapa-modo-cli");
+    if (d) d.value = "";
+    if (h) h.value = "";
+    if (mp) mp.value = "todos";
+    if (mc) mc.value = "todos";
     actualizarMapaYSubvistas();
   });
 }
@@ -1085,11 +1518,20 @@ function initFormulariosSecundarios() {
     const totalNeto = (Number.isFinite(kilos) ? kilos : 0) * (Number.isFinite(precio) ? precio : 0);
     const abonoOk = Number.isFinite(abono) && abono > 0 ? abono : 0;
     const resta = Math.max(0, totalNeto - abonoOk);
+    const timeStr = ahoraTexto();
+
+    const inputTimeVta = document.getElementById("vta-time");
+    const inputUbiVta = document.getElementById("vta-ubicacion");
+    if (inputTimeVta) inputTimeVta.value = timeStr;
+    if (inputUbiVta) inputUbiVta.value = "Obteniendo ubicación...";
+
+    const geo = await capturarGeolocalizacionActual();
+    if (inputUbiVta) inputUbiVta.value = `${geo.zona} (${geo.lat}, ${geo.lng})`;
 
     const nuevaVenta = {
       id: uid("vta"),
       tipo: "venta",
-      time: ahoraTexto(),
+      time: timeStr,
       fecha: hoyISO(),
       clienteId,
       clienteNombre,
@@ -1100,8 +1542,9 @@ function initFormulariosSecundarios() {
       totalVentaNetoUsd: totalNeto,
       abonoInicialUsd: abonoOk,
       restaUsd: resta,
-      lat: AppState.coords?.lat,
-      lng: AppState.coords?.lng
+      ubicacion: geo.zona,
+      lat: geo.lat,
+      lng: geo.lng
     };
 
     AppState.ventas.unshift(nuevaVenta);
@@ -1344,6 +1787,7 @@ function normalizarEstadoSheets(st) {
           restaUsd: resta,
           devolucionKg: devKg,
           devolucionNota: v.devolucionNota || v.devolucion_nota || "",
+          ubicacion: v.gps?.zona || v.ubicacion || "",
           lat: toNum(v.gps?.lat ?? v.lat, NaN),
           lng: toNum(v.gps?.lng ?? v.lng, NaN)
         };
@@ -1435,8 +1879,12 @@ function tickRelojEnVivo() {
   const txt = ahoraTexto();
   const badge = document.getElementById("cmp-time-badge");
   const inp = document.getElementById("cmp-time");
+  const badgeVta = document.getElementById("vta-time-badge");
+  const inpVta = document.getElementById("vta-time");
   if (badge) badge.textContent = `Time: ${txt}`;
   if (inp) inp.value = txt;
+  if (badgeVta) badgeVta.textContent = `Time: ${txt}`;
+  if (inpVta) inpVta.value = txt;
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -1447,6 +1895,10 @@ document.addEventListener("DOMContentLoaded", () => {
   initFormulariosSecundarios();
   tickRelojEnVivo();
   setInterval(tickRelojEnVivo, 1000);
+  capturarGeolocalizacionActual().then((med) => {
+    const coordsEl = document.getElementById("ruta-mediador-coords");
+    if (coordsEl) coordsEl.textContent = `Ubicación mediador: ${med.lat.toFixed(5)}, ${med.lng.toFixed(5)}`;
+  });
   window.addEventListener("online", () => {
     procesarColaPendiente();
   });
