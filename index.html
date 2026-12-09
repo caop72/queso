@@ -115,7 +115,7 @@
 
               <div class="form-group full-span">
                 <div class="card-header-row" style="margin-bottom:6px;">
-                  <label style="margin:0;">Productos (Selector Múltiple)</label>
+                  <label for="prov-productos-checklist" style="margin:0;">Productos (Selector Múltiple)</label>
                   <button type="button" id="btn-add-tipo-producto" class="btn-plus" title="Crear nuevo rubro y configurar unidades">+</button>
                 </div>
                 <div id="prov-productos-checklist" class="multi-check-grid"></div>
@@ -240,7 +240,7 @@
             </div>
           </div>
         </section>
-        
+
         <!-- 3. DEPÓSITO -->
         <section id="tab-deposito" class="tab-panel">
           <div class="kpi-grid">
@@ -305,7 +305,7 @@
               </div>
 
               <div class="form-group full-span">
-                <label style="margin-bottom:6px;">Productos Disponibles (Proveedores y/o Depósito — Selector Múltiple)</label>
+                <label for="cli-productos-checklist" style="margin-bottom:6px;">Productos Disponibles (Proveedores y/o Depósito — Selector Múltiple)</label>
                 <div id="cli-productos-checklist" class="multi-check-grid"></div>
               </div>
 
@@ -678,7 +678,7 @@
 
         <div class="form-group full-span">
           <div class="card-header-row" style="margin-bottom:4px;">
-            <label style="margin:0;">Unidades para Compra</label>
+            <label for="merc-unidades-compra-box" style="margin:0;">Unidades para Compra</label>
             <button type="button" id="btn-modal-add-unidad-compra" class="btn-plus" title="Agregar unidad de compra">+</button>
           </div>
           <div id="merc-unidades-compra-box" class="multi-check-grid"></div>
@@ -686,7 +686,7 @@
 
         <div class="form-group full-span">
           <div class="card-header-row" style="margin-bottom:4px;">
-            <label style="margin:0;">Unidades para Venta</label>
+            <label for="merc-unidades-venta-box" style="margin:0;">Unidades para Venta</label>
             <button type="button" id="btn-modal-add-unidad-venta" class="btn-plus" title="Agregar unidad de venta">+</button>
           </div>
           <div id="merc-unidades-venta-box" class="multi-check-grid"></div>
@@ -732,9 +732,6 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js"></script>
-  <script src="deposito-terceros.js"></script>
   <script src="operaciones.js"></script>
-  <script src="mapa-rutas.js"></script>
 </body>
 </html>
