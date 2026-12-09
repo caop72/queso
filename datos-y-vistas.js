@@ -5,6 +5,7 @@ window.CONFIG = window.CONFIG || {
 };
 
 const STORAGE_KEY_STATE = "la_quesera_state_v1";
+const STORAGE_KEY_BACKUP = "la_quesera_state_backup_v1";
 const STORAGE_KEY_QUEUE = "la_quesera_pendiente_sync_v1";
 
 window.AppState = window.AppState || {
@@ -172,9 +173,58 @@ function actualizarBadgesRed() {
   }
 }
 
+function guardarRespaldoSeguro() {
+  try {
+    const tieneDatos =
+      (AppState.compras && AppState.compras.length > 0) ||
+      (AppState.ventas && AppState.ventas.length > 0) ||
+      (AppState.proveedores && AppState.proveedores.length > 0) ||
+      (AppState.clientes && AppState.clientes.length > 0);
+    if (tieneDatos) {
+      localStorage.setItem(STORAGE_KEY_BACKUP, JSON.stringify(window.AppState));
+    }
+  } catch (_) {}
+}
+
+function rescatarRespaldoSiEstaVacio() {
+  const vacio =
+    (!AppState.compras || AppState.compras.length === 0) &&
+    (!AppState.ventas || AppState.ventas.length === 0) &&
+    (!AppState.proveedores || AppState.proveedores.length === 0) &&
+    (!AppState.clientes || AppState.clientes.length === 0);
+
+  if (!vacio) return;
+
+  try {
+    const rawBackup = localStorage.getItem(STORAGE_KEY_BACKUP);
+    if (!rawBackup) return;
+    const bak = JSON.parse(rawBackup);
+    if (bak && typeof bak === "object") {
+      [
+        "compras",
+        "ventas",
+        "proveedores",
+        "clientes",
+        "gastos",
+        "reclamos",
+        "vehiculos",
+        "mensajes",
+        "mermas",
+        "catalogoMercancia"
+      ].forEach((k) => {
+        if (Array.isArray(bak[k]) && bak[k].length > 0) {
+          AppState[k] = bak[k];
+        }
+      });
+      saveState();
+    }
+  } catch (_) {}
+}
+
 function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(window.AppState));
+    guardarRespaldoSeguro();
   } catch (_) {}
 }
 
@@ -697,7 +747,13 @@ function calcularDistanciaKm(lat1, lng1, lat2, lng2) {
 }
 
 window.trazarRutaDesdeMediador = async function trazarRutaDesdeMediador(destino) {
-  if (!destino || typeof destino.lat !== "number" || typeof destino.lng !== "number" || Number.isNaN(destino.lat) || Number.isNaN(destino.lng)) {
+  if (
+    !destino ||
+    typeof destino.lat !== "number" ||
+    typeof destino.lng !== "number" ||
+    Number.isNaN(destino.lat) ||
+    Number.isNaN(destino.lng)
+  ) {
     alert("Este registro no tiene coordenadas GPS válidas.");
     return;
   }
@@ -1331,6 +1387,7 @@ window.renderTodo = function renderTodo() {
   renderChat();
   calcularCompraEnVivo();
   actualizarBadgesRed();
+  guardarRespaldoSeguro();
   if (document.getElementById("vista-mapa")?.classList.contains("active")) {
     actualizarMapaYSubvistas();
   }
@@ -1812,6 +1869,37 @@ function normalizarEstadoSheets(st) {
   };
 }
 
+function fusionarDatosSinPerderLocales(st) {
+  const clavesArreglos = [
+    "proveedores",
+    "clientes",
+    "compras",
+    "ventas",
+    "gastos",
+    "reclamos",
+    "mensajes",
+    "mermas",
+    "vehiculos"
+  ];
+
+  clavesArreglos.forEach((clave) => {
+    const entrante = Array.isArray(st[clave]) ? st[clave] : [];
+    const actual = Array.isArray(AppState[clave]) ? AppState[clave] : [];
+
+    if (entrante.length > 0) {
+      const idsEntrantes = new Set(entrante.map((x) => x.id));
+      const soloLocales = actual.filter((x) => x && x.id && !idsEntrantes.has(x.id));
+      AppState[clave] = [...entrante, ...soloLocales];
+    }
+  });
+
+  if (Array.isArray(st.catalogoMercancia) && st.catalogoMercancia.length > 0) {
+    AppState.catalogoMercancia = st.catalogoMercancia;
+  }
+
+  saveState();
+}
+
 async function sincronizarDesdeSheets() {
   if (!CONFIG.API_URL || !navigator.onLine) return;
 
@@ -1831,7 +1919,7 @@ async function sincronizarDesdeSheets() {
     const st = normalizarEstadoSheets(data.state);
 
     if (Array.isArray(st.personas) && st.personas.length) {
-      AppState.proveedores = st.personas
+      const provs = st.personas
         .filter((p) => String(p.rol || "").toLowerCase() === "productor")
         .map((p) => ({
           id: p.id || uid("prv"),
@@ -1843,7 +1931,7 @@ async function sincronizarDesdeSheets() {
           lng: Number(p.lng)
         }));
 
-      AppState.clientes = st.personas
+      const clis = st.personas
         .filter((p) => String(p.rol || "").toLowerCase() === "comprador")
         .map((p) => ({
           id: p.id || uid("cli"),
@@ -1855,22 +1943,12 @@ async function sincronizarDesdeSheets() {
           lat: Number(p.lat),
           lng: Number(p.lng)
         }));
+
+      if (provs.length > 0) st.proveedores = provs;
+      if (clis.length > 0) st.clientes = clis;
     }
 
-    if (Array.isArray(st.proveedores)) AppState.proveedores = st.proveedores;
-    if (Array.isArray(st.clientes)) AppState.clientes = st.clientes;
-    if (Array.isArray(st.catalogoMercancia) && st.catalogoMercancia.length) {
-      AppState.catalogoMercancia = st.catalogoMercancia;
-    }
-    if (Array.isArray(st.compras)) AppState.compras = st.compras;
-    if (Array.isArray(st.ventas)) AppState.ventas = st.ventas;
-    if (Array.isArray(st.gastos)) AppState.gastos = st.gastos;
-    if (Array.isArray(st.reclamos)) AppState.reclamos = st.reclamos;
-    if (Array.isArray(st.mensajes)) AppState.mensajes = st.mensajes;
-    if (Array.isArray(st.mermas)) AppState.mermas = st.mermas;
-    if (Array.isArray(st.vehiculos)) AppState.vehiculos = st.vehiculos;
-
-    saveState();
+    fusionarDatosSinPerderLocales(st);
     renderTodo();
   } catch (_) {}
 }
@@ -1890,6 +1968,7 @@ function tickRelojEnVivo() {
 document.addEventListener("DOMContentLoaded", () => {
   cargarStateLocal();
   asegurarCatalogosBase();
+  rescatarRespaldoSiEstaVacio();
   eliminarBotonesMasProhibidos();
   initNavegacion();
   initFormulariosSecundarios();
