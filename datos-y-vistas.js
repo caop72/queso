@@ -370,13 +370,13 @@ window.abrirModalNuevoRubro = function abrirModalNuevoRubro() {
   if (!nombre || !nombre.trim()) return;
 
   const compraTxt = prompt(
-    'Unidades de Compra separadas por coma (ej: Paño, Caja):',
+    "Unidades de Compra separadas por coma (ej: Paño, Caja):",
     String(nombre).trim().toLowerCase() === "queso duro" ? "Paño" : "Paño, Caja"
   );
   if (compraTxt === null) return;
 
   const ventaTxt = prompt(
-    'Unidades de Venta separadas por coma (ej: Paño, kg detallados, Piezas):',
+    "Unidades de Venta separadas por coma (ej: Paño, kg detallados, Piezas):",
     "Paño, kg detallados, Piezas"
   );
   if (ventaTxt === null) return;
@@ -496,6 +496,7 @@ window.renderClientes = function renderClientes() {
     tbody.appendChild(tr);
   });
 };
+
 window.renderReclamos = function renderReclamos() {
   const tbody = document.getElementById("reclamos-tbody");
   if (!tbody) return;
@@ -591,6 +592,7 @@ window.actualizarMapaYSubvistas = function actualizarMapaYSubvistas() {
     window._mapaOperativo.fitBounds(puntos, { padding: [30, 30], maxZoom: 12 });
   }
 };
+
 function initFormulariosSecundarios() {
   eliminarBotonesMasProhibidos();
 
@@ -719,6 +721,88 @@ function initFormulariosSecundarios() {
   });
 }
 
+function normalizarEstadoSheets(st) {
+  const toNum = (v, def = 0) => {
+    const n = Number(String(v ?? "").replace(",", "."));
+    return Number.isFinite(n) ? n : def;
+  };
+
+  const compras = Array.isArray(st.compras)
+    ? st.compras.map((c, i) => ({
+        ...c,
+        id: c.id || c.id_compra || `lot-sh-${i + 1}`,
+        time: c.time || c.fecha_hora || c.fecha || "",
+        fecha: c.fecha || "",
+        proveedorId: c.proveedorId || c.id_productor || "",
+        proveedorNombre: c.proveedorNombre || c.nombre_productor || c.proveedor || "Proveedor",
+        producto: c.producto || c.variedad || c.rubro || "Producto",
+        unidad: c.unidad || "Paño",
+        cantidad: toNum(c.cantidad, 0),
+        kgPorPano: toNum(c.kgPorPano || c.kg_por_pano, 0),
+        kgTotales: toNum(c.kgTotales || c.kg_totales || c.kilos, 0),
+        precioCompraUsd: toNum(c.precioCompraUsd || c.precio_unitario || c.precio, 0),
+        totalUsd: toNum(c.totalUsd || c.total_usd || c.total, 0),
+        ubicacion: c.ubicacion || c.zona || ""
+      }))
+    : [];
+
+  const ventas = Array.isArray(st.ventas)
+    ? st.ventas.map((v, i) => {
+        const kilos = toNum(v.kilos || v.kg, 0);
+        const devKg = toNum(v.devolucionKg || v.devolucion_kg, 0);
+        const precio = toNum(v.precioVentaUsd || v.precio_unitario || v.precio, 0);
+        const totalCalc = Math.max(0, kilos - devKg) * precio;
+        const totalNeto = toNum(v.totalVentaNetoUsd || v.total_venta_usd || v.total, totalCalc);
+        const abonoIni = toNum(v.abonoInicialUsd || v.monto_cobrado_usd || v.abono, 0);
+        const abonos = Array.isArray(v.abonos)
+          ? v.abonos
+          : abonoIni > 0
+          ? [{ id: `abn-sh-${i + 1}`, fecha: v.fecha || "", monto: abonoIni }]
+          : [];
+        const abonadoTotal = abonos.reduce((acc, a) => acc + toNum(a.monto, 0), 0);
+        const resta = v.restaUsd !== undefined && v.restaUsd !== ""
+          ? toNum(v.restaUsd, Math.max(0, totalNeto - abonadoTotal))
+          : Math.max(0, totalNeto - abonadoTotal);
+
+        return {
+          ...v,
+          id: v.id || v.id_venta || v.id_orden_despacho || `vta-sh-${i + 1}`,
+          time: v.time || v.fecha_hora || v.fecha || "",
+          fecha: v.fecha || "",
+          clienteId: v.clienteId || v.id_comprador || "",
+          clienteNombre: v.clienteNombre || v.nombre_comprador || v.cliente || "Cliente",
+          producto: v.producto || v.variedad || v.rubro || "Producto",
+          idProducto: v.idProducto || v.id_lote_producto || v.lote || "",
+          unidad: v.unidad || "kg detallados",
+          kilos,
+          precioVentaUsd: precio,
+          totalVentaNetoUsd: totalNeto,
+          abonos,
+          restaUsd: resta,
+          devolucionKg: devKg,
+          devolucionNota: v.devolucionNota || v.devolucion_nota || ""
+        };
+      })
+    : [];
+
+  const gastos = Array.isArray(st.gastos)
+    ? st.gastos.map((g, i) => ({
+        ...g,
+        id: g.id || g.id_gasto || `gst-sh-${i + 1}`,
+        fecha: g.fecha || g.fecha_hora || "",
+        concepto: g.concepto || g.descripcion || "Gasto",
+        monto: toNum(g.monto || g.montoUsd || g.monto_moneda, 0)
+      }))
+    : [];
+
+  return {
+    ...st,
+    compras,
+    ventas,
+    gastos
+  };
+}
+
 async function sincronizarDesdeSheets() {
   if (!CONFIG.API_URL) return;
 
@@ -735,13 +819,13 @@ async function sincronizarDesdeSheets() {
     const data = await resp.json();
     if (!data || !data.state) return;
 
-    const st = data.state;
+    const st = normalizarEstadoSheets(data.state);
     if (Array.isArray(st.proveedores) && st.proveedores.length) AppState.proveedores = st.proveedores;
     if (Array.isArray(st.clientes) && st.clientes.length) AppState.clientes = st.clientes;
     if (Array.isArray(st.catalogoMercancia) && st.catalogoMercancia.length) AppState.catalogoMercancia = st.catalogoMercancia;
-    if (Array.isArray(st.compras)) AppState.compras = st.compras;
-    if (Array.isArray(st.ventas)) AppState.ventas = st.ventas;
-    if (Array.isArray(st.gastos)) AppState.gastos = st.gastos;
+    if (st.compras.length) AppState.compras = st.compras;
+    if (st.ventas.length) AppState.ventas = st.ventas;
+    if (st.gastos.length) AppState.gastos = st.gastos;
     if (Array.isArray(st.reclamos)) AppState.reclamos = st.reclamos;
     if (Array.isArray(st.mensajes)) AppState.mensajes = st.mensajes;
     if (Array.isArray(st.mermas)) AppState.mermas = st.mermas;
