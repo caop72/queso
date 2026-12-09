@@ -319,6 +319,39 @@
       border-top: 1px solid var(--border);
     }
 
+    .ruta-box {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 10px;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 200;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: #fff;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      max-width: 540px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: 0 20px 35px rgba(0, 0, 0, 0.18);
+    }
+
     .chat-box {
       max-height: 320px;
       overflow-y: auto;
@@ -375,17 +408,17 @@
 
   <div class="layout">
     <aside class="sidebar" id="sidebar-nav">
-      <button type="button" class="nav-btn active" data-vista="vista-mercancia">Mercancía</button>
-      <button type="button" class="nav-btn" data-vista="vista-proveedores">Proveedores</button>
-      <button type="button" class="nav-btn" data-vista="vista-compra">Compra</button>
-      <button type="button" class="nav-btn" data-vista="vista-deposito">Depósito</button>
-      <button type="button" class="nav-btn" data-vista="vista-clientes">Cliente</button>
-      <button type="button" class="nav-btn" data-vista="vista-venta">Venta</button>
-      <button type="button" class="nav-btn" data-vista="vista-balance">Balance y Gastos</button>
-      <button type="button" class="nav-btn" data-vista="vista-mapa">Mapa y Rutas</button>
-      <button type="button" class="nav-btn" data-vista="vista-chat">Chat Privado</button>
-      <button type="button" class="nav-btn" data-vista="vista-reclamos">Quejas y Reclamos</button>
-      <button type="button" class="nav-btn" data-vista="vista-vehiculos">Vehículos y Pólizas</button>
+      <button type="button" class="nav-btn active" data-vista="vista-mercancia" title="Catálogo de rubros, unidades y fraccionamiento">Mercancía</button>
+      <button type="button" class="nav-btn" data-vista="vista-proveedores" title="Productores y proveedores asociados">Proveedores</button>
+      <button type="button" class="nav-btn" data-vista="vista-compra" title="Registro de compras con peso, precio, foto y GeoUbicación">Compra</button>
+      <button type="button" class="nav-btn" data-vista="vista-deposito" title="Inventario disponible por rubro en kg">Depósito</button>
+      <button type="button" class="nav-btn" data-vista="vista-clientes" title="Compradores y puntos de entrega">Cliente</button>
+      <button type="button" class="nav-btn" data-vista="vista-venta" title="Registro de ventas con GeoUbicación y saldo">Venta</button>
+      <button type="button" class="nav-btn" data-vista="vista-balance" title="Resumen de compras, ventas y gastos">Balance y Gastos</button>
+      <button type="button" class="nav-btn" data-vista="vista-mapa" title="Mapa con filtros, detalles y rutas GPS desde mediador">Mapa y Rutas</button>
+      <button type="button" class="nav-btn" data-vista="vista-chat" title="Comunicación operativa privada">Chat Privado</button>
+      <button type="button" class="nav-btn" data-vista="vista-reclamos" title="Quejas, devoluciones y reclamos">Quejas y Reclamos</button>
+      <button type="button" class="nav-btn" data-vista="vista-vehiculos" title="Flota y pólizas vigentes">Vehículos y Pólizas</button>
     </aside>
 
     <main class="main">
@@ -466,7 +499,7 @@
           <div class="card-header-flex">
             <div>
               <h2>Registrar Compra</h2>
-              <p class="muted">Seleccione proveedor, producto y unidad configurada, cantidad, kg por unidad, precio de compra ($), foto opcional y geolocalización automática.</p>
+              <p class="muted">Seleccione proveedor, producto y unidad configurada, cantidad, kg por unidad, precio de compra ($), foto opcional y GeoUbicación automática.</p>
             </div>
             <span id="cmp-time-badge" class="time-pill">Time: --/--/----</span>
           </div>
@@ -624,12 +657,17 @@
       <!-- VISTA VENTA -->
       <section id="vista-venta" class="vista">
         <div class="card">
-          <h2>Registrar Venta</h2>
-          <p class="muted">Despacho de mercancía a clientes con cálculo en USD.</p>
+          <div class="card-header-flex">
+            <div>
+              <h2>Registrar Venta</h2>
+              <p class="muted">Despacho de mercancía a compradores con GeoUbicación automática y cálculo en USD.</p>
+            </div>
+            <span id="vta-time-badge" class="time-pill">Time: --/--/----</span>
+          </div>
           <form id="form-venta">
             <div class="grid-form">
               <div class="field">
-                <label for="vta-cliente">Cliente</label>
+                <label for="vta-cliente">Comprador / Cliente</label>
                 <select id="vta-cliente"></select>
               </div>
               <div class="field">
@@ -658,6 +696,14 @@
                 <label for="vta-abono">Abono Inicial ($)</label>
                 <input type="number" step="any" min="0" id="vta-abono" value="0" />
               </div>
+              <div class="field">
+                <label for="vta-ubicacion">GeoUbicación</label>
+                <input type="text" id="vta-ubicacion" placeholder="Se registra automáticamente al generar venta" readonly />
+              </div>
+              <div class="field">
+                <label for="vta-time">Time (Fecha y Hora)</label>
+                <input type="text" id="vta-time" readonly />
+              </div>
             </div>
             <button type="submit" class="btn-primary">Guardar Venta</button>
           </form>
@@ -667,9 +713,9 @@
           <table>
             <thead>
               <tr>
-                <th>FECHA</th>
-                <th>CLIENTE</th>
-                <th>PRODUCTO</th>
+                <th>TIME / UBICACIÓN</th>
+                <th>COMPRADOR</th>
+                <th>PRODUCTO / ID</th>
                 <th>KG / UNIDAD</th>
                 <th>TOTAL ($)</th>
                 <th>RESTA ($)</th>
@@ -734,15 +780,16 @@
           <div class="card-header-flex">
             <div>
               <h2>Mapa y Rutas Operativas</h2>
-              <p class="muted">Visualización filtrada por rango de fechas, proveedores, compradores y compras por ID.</p>
+              <p class="muted">Señale puntos o filas para ver datos, abra detalles o trace ruta GPS desde la ubicación satelital del mediador.</p>
             </div>
             <div class="field" style="min-width:210px;margin:0;">
               <label for="mapa-filtro-tipo">Capa principal</label>
               <select id="mapa-filtro-tipo">
-                <option value="todos">Todos (Proveedores, Compradores, Compras)</option>
+                <option value="todos">Todos (Proveedores, Compradores, Compras, Ventas)</option>
                 <option value="proveedores">Proveedores</option>
                 <option value="compradores">Compradores</option>
                 <option value="compras">Compras registradas</option>
+                <option value="ventas">Ventas registradas</option>
               </select>
             </div>
           </div>
@@ -801,15 +848,27 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
               <button type="button" id="btn-mapa-aplicar" class="btn-primary">Aplicar Filtros</button>
               <button type="button" id="btn-mapa-limpiar" class="btn-secondary-outline">Limpiar Filtros</button>
+              <button type="button" id="btn-gps-mediador" class="btn-secondary-outline">Actualizar GPS Mediador</button>
             </div>
 
-            <h3 style="margin-bottom:8px;">Compras / Actividades por ID en Mapa</h3>
+            <div class="ruta-box">
+              <div class="card-header-flex" style="margin-bottom:8px;">
+                <div>
+                  <h3 style="margin:0;">Ruta GPS desde Mediador</h3>
+                  <p id="ruta-mediador-coords" class="muted">Ubicación mediador: por actualizar</p>
+                </div>
+                <span id="ruta-estimacion-badge" class="time-pill">Distancia: — · Tiempo: —</span>
+              </div>
+              <p id="ruta-destino-info" class="muted">Seleccione un destino o pulse "Ruta GPS" en cualquier compra, venta, proveedor o comprador.</p>
+            </div>
+
+            <h3 style="margin:14px 0 8px 0;">Compras / Ventas / Actividades por ID en Mapa</h3>
             <table>
               <thead>
                 <tr>
                   <th>ID</th>
-                  <th>FECHA / TIME</th>
-                  <th>PROVEEDOR</th>
+                  <th>TIPO / FECHA</th>
+                  <th>PROVEEDOR / COMPRADOR</th>
                   <th>RUBRO / KG</th>
                   <th>TOTAL ($)</th>
                   <th>ACCIÓN</th>
@@ -909,6 +968,23 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- VENTANA MODAL DE DETALLE -->
+  <div id="modal-detalle-actividad" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-card">
+      <div class="card-header-flex">
+        <div>
+          <h3 id="modal-detalle-titulo">Detalle</h3>
+          <p id="modal-detalle-subtitulo" class="muted"></p>
+        </div>
+        <button type="button" id="btn-cerrar-detalle" class="btn-secondary-outline">Cerrar</button>
+      </div>
+      <div id="modal-detalle-cuerpo" style="font-size:14px;line-height:1.55;"></div>
+      <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+        <button type="button" id="btn-modal-trazar-ruta" class="btn-primary">Trazar Ruta GPS desde Mediador</button>
+      </div>
+    </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
