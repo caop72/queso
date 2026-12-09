@@ -75,7 +75,7 @@ window.AppState = window.AppState || {
       permiteDetallado: false
     }
   ],
-  unidadesCompraCatalogo: ["Paño", "Piezas", "Caja", "Unidad"],
+  unidadesCompraCatalogo: ["Paño", "Piezas", "Caja"],
   unidadesVentaCatalogo: ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"],
   proveedores: [],
   clientes: [],
@@ -150,22 +150,26 @@ function fmtUSD(n) {
   return `$${fmtNum(num, 2)}`;
 }
 
-function getNombresRubrosMercancia() {
-  return (window.AppState.catalogoMercancia || [])
-    .map((r) => String(r.nombre || "").trim())
-    .filter(Boolean);
+function esUnidadProhibida(nombreUnidad) {
+  return String(nombreUnidad || "").trim().toLowerCase() === "unidad";
 }
 
 function normalizarListaUnidades(arr) {
   const salida = [];
   (Array.isArray(arr) ? arr : []).forEach((u) => {
     const limpio = String(u || "").trim();
-    if (!limpio) return;
+    if (!limpio || esUnidadProhibida(limpio)) return;
     if (!salida.some((x) => x.toLowerCase() === limpio.toLowerCase())) {
       salida.push(limpio);
     }
   });
   return salida;
+}
+
+function getNombresRubrosMercancia() {
+  return (window.AppState.catalogoMercancia || [])
+    .map((r) => String(r.nombre || "").trim())
+    .filter(Boolean);
 }
 
 function leerColaPendiente() {
@@ -310,7 +314,7 @@ function asegurarCatalogosBase() {
   s.unidadesCompraCatalogo = normalizarListaUnidades(
     s.unidadesCompraCatalogo && s.unidadesCompraCatalogo.length
       ? s.unidadesCompraCatalogo
-      : ["Paño", "Piezas", "Caja", "Unidad"]
+      : ["Paño", "Piezas", "Caja"]
   );
 
   s.unidadesVentaCatalogo = normalizarListaUnidades(
@@ -347,10 +351,13 @@ function registrarRubroEnCatalogo(nombre, unidadesCompraArr, unidadesVentaArr, p
       ? normalizarListaUnidades(unidadesCompraArr)
       : ["Paño"];
 
+  const uVentaCombinada = normalizarListaUnidades([
+    ...(Array.isArray(unidadesVentaArr) ? unidadesVentaArr : []),
+    ...(esQuesoDuro ? [] : uCompra)
+  ]);
+
   const uVenta =
-    normalizarListaUnidades(unidadesVentaArr).length > 0
-      ? normalizarListaUnidades(unidadesVentaArr)
-      : ["Paño", "kg detallados"];
+    uVentaCombinada.length > 0 ? uVentaCombinada : ["Paño", "kg detallados"];
 
   AppState.unidadesCompraCatalogo = normalizarListaUnidades([
     ...(AppState.unidadesCompraCatalogo || []),
@@ -366,11 +373,16 @@ function registrarRubroEnCatalogo(nombre, unidadesCompraArr, unidadesVentaArr, p
     (r) => String(r.nombre || "").trim().toLowerCase() === limpio.toLowerCase()
   );
 
+  const detCalculado =
+    typeof permiteDetallado === "boolean"
+      ? permiteDetallado
+      : uVenta.some((u) => u.toLowerCase().includes("kg"));
+
   const nuevoItem = {
     nombre: limpio,
     unidadesCompra: uCompra,
     unidadesVenta: uVenta,
-    permiteDetallado: Boolean(permiteDetallado)
+    permiteDetallado: detCalculado
   };
 
   if (idx !== -1) {
@@ -395,6 +407,11 @@ function renombrarUnidadEnCatalogo(tipo, nombreAnterior) {
   if (nuevoNombre === null) return;
   const limpio = String(nuevoNombre || "").trim();
   if (!limpio || limpio.toLowerCase() === anterior.toLowerCase()) return;
+
+  if (esUnidadProhibida(limpio)) {
+    alert('No se permite el término "Unidad". Especifique el tipo concreto (ej. Saco, Guacal, Piezas, Caja).');
+    return;
+  }
 
   if (esCompra) {
     AppState.unidadesCompraCatalogo = normalizarListaUnidades(
@@ -506,17 +523,29 @@ function pintarChecksModalRubro(esQuesoDuro = false) {
   const contVenta = document.getElementById("rubro-checks-venta");
   if (!contCompra || !contVenta) return;
 
-  const baseInicialCompra = ["Paño", "Piezas", "Caja", "Unidad"];
-  const baseInicialVenta = ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"];
+  const catalogoCompra = normalizarListaUnidades(
+    AppState.unidadesCompraCatalogo || ["Paño", "Piezas", "Caja"]
+  );
+  const catalogoVenta = normalizarListaUnidades(
+    AppState.unidadesVentaCatalogo || ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"]
+  );
 
-  const catalogoCompra = AppState.unidadesCompraCatalogo || baseInicialCompra;
-  const catalogoVenta = AppState.unidadesVentaCatalogo || baseInicialVenta;
+  const compraValida = normalizarListaUnidades(_unidadesCompraTemporales);
+  const ventaValida = normalizarListaUnidades(_unidadesVentaTemporales);
+
+  const compraParaVenta = esQuesoDuro
+    ? compraValida.filter((u) => u.toLowerCase() !== "paño")
+    : compraValida;
 
   const opcionesCompra = esQuesoDuro
     ? ["Paño"]
-    : normalizarListaUnidades([...catalogoCompra, ..._unidadesCompraTemporales]);
+    : normalizarListaUnidades([...catalogoCompra, ...compraValida]);
 
-  const opcionesVenta = normalizarListaUnidades([...catalogoVenta, ..._unidadesVentaTemporales]);
+  const opcionesVenta = normalizarListaUnidades([
+    ...catalogoVenta,
+    ...compraParaVenta,
+    ...ventaValida
+  ]);
 
   contCompra.innerHTML = "";
   opcionesCompra.forEach((u) => {
@@ -528,24 +557,30 @@ function pintarChecksModalRubro(esQuesoDuro = false) {
     cb.value = u;
     cb.checked = esQuesoDuro
       ? u.toLowerCase() === "paño"
-      : _unidadesCompraTemporales.some((x) => x.toLowerCase() === u.toLowerCase());
+      : compraValida.some((x) => x.toLowerCase() === u.toLowerCase());
     cb.disabled = esQuesoDuro;
+
     cb.addEventListener("change", () => {
       if (cb.checked) {
         _unidadesCompraTemporales = normalizarListaUnidades([..._unidadesCompraTemporales, u]);
+        AppState.unidadesVentaCatalogo = normalizarListaUnidades([
+          ...(AppState.unidadesVentaCatalogo || []),
+          u
+        ]);
+        _unidadesVentaTemporales = normalizarListaUnidades([..._unidadesVentaTemporales, u]);
       } else {
         _unidadesCompraTemporales = _unidadesCompraTemporales.filter(
           (x) => x.toLowerCase() !== u.toLowerCase()
         );
       }
+      pintarChecksModalRubro(esQuesoDuro);
     });
 
     const sp = document.createElement("span");
     sp.textContent = u;
     lbl.append(cb, sp);
 
-    const esBase = baseInicialCompra.some((b) => b.toLowerCase() === u.toLowerCase());
-    if (!esQuesoDuro && !esBase) {
+    if (!esQuesoDuro) {
       const btnEdit = document.createElement("button");
       btnEdit.type = "button";
       btnEdit.className = "check-pill-accion";
@@ -582,7 +617,10 @@ function pintarChecksModalRubro(esQuesoDuro = false) {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.value = u;
-    cb.checked = _unidadesVentaTemporales.some((x) => x.toLowerCase() === u.toLowerCase());
+    cb.checked =
+      ventaValida.some((x) => x.toLowerCase() === u.toLowerCase()) ||
+      (!esQuesoDuro && compraValida.some((x) => x.toLowerCase() === u.toLowerCase()));
+
     cb.addEventListener("change", () => {
       if (cb.checked) {
         _unidadesVentaTemporales = normalizarListaUnidades([..._unidadesVentaTemporales, u]);
@@ -597,33 +635,29 @@ function pintarChecksModalRubro(esQuesoDuro = false) {
     sp.textContent = u;
     lbl.append(cb, sp);
 
-    const esBase = baseInicialVenta.some((b) => b.toLowerCase() === u.toLowerCase());
-    if (!esBase) {
-      const btnEdit = document.createElement("button");
-      btnEdit.type = "button";
-      btnEdit.className = "check-pill-accion";
-      btnEdit.title = `Editar unidad "${u}"`;
-      btnEdit.textContent = "✎";
-      btnEdit.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        renombrarUnidadEnCatalogo("venta", u);
-      });
+    const btnEdit = document.createElement("button");
+    btnEdit.type = "button";
+    btnEdit.className = "check-pill-accion";
+    btnEdit.title = `Editar unidad "${u}"`;
+    btnEdit.textContent = "✎";
+    btnEdit.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      renombrarUnidadEnCatalogo("venta", u);
+    });
 
-      const btnDel = document.createElement("button");
-      btnDel.type = "button";
-      btnDel.className = "check-pill-accion check-pill-borrar";
-      btnDel.title = `Borrar unidad "${u}"`;
-      btnDel.textContent = "×";
-      btnDel.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        borrarUnidadDelCatalogo("venta", u);
-      });
+    const btnDel = document.createElement("button");
+    btnDel.type = "button";
+    btnDel.className = "check-pill-accion check-pill-borrar";
+    btnDel.title = `Borrar unidad "${u}"`;
+    btnDel.textContent = "×";
+    btnDel.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      borrarUnidadDelCatalogo("venta", u);
+    });
 
-      lbl.append(btnEdit, btnDel);
-    }
-
+    lbl.append(btnEdit, btnDel);
     contVenta.appendChild(lbl);
   });
 }
@@ -634,26 +668,35 @@ function agregarUnidadEscritaEnModal(tipo) {
   const inp = document.getElementById(inputId);
   if (!inp) return;
 
-  const raw = String(inp.value || "").trim();
-  if (!raw) return;
-
-  const nuevas = raw
+  const candidatos = String(inp.value || "")
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
 
-  if (!nuevas.length) return;
+  if (!candidatos.length) return;
+
+  if (candidatos.some((u) => esUnidadProhibida(u))) {
+    alert('No se permite el término "Unidad". Especifique el tipo concreto (ej. Saco, Guacal, Piezas, Caja).');
+    return;
+  }
+
+  const nuevas = normalizarListaUnidades(candidatos);
+  const esQuesoDuro =
+    String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
 
   if (esCompra) {
     AppState.unidadesCompraCatalogo = normalizarListaUnidades([
       ...(AppState.unidadesCompraCatalogo || []),
       ...nuevas
     ]);
-    const esQuesoDuro =
-      String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
     if (!esQuesoDuro) {
       _unidadesCompraTemporales = normalizarListaUnidades([..._unidadesCompraTemporales, ...nuevas]);
     }
+    AppState.unidadesVentaCatalogo = normalizarListaUnidades([
+      ...(AppState.unidadesVentaCatalogo || []),
+      ...nuevas
+    ]);
+    _unidadesVentaTemporales = normalizarListaUnidades([..._unidadesVentaTemporales, ...nuevas]);
   } else {
     AppState.unidadesVentaCatalogo = normalizarListaUnidades([
       ...(AppState.unidadesVentaCatalogo || []),
@@ -663,8 +706,6 @@ function agregarUnidadEscritaEnModal(tipo) {
   }
 
   inp.value = "";
-  const esQuesoDuro =
-    String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
   pintarChecksModalRubro(esQuesoDuro);
   inp.focus();
 }
@@ -679,13 +720,11 @@ window.abrirModalNuevoRubro = function abrirModalNuevoRubro() {
   const inpNombre = document.getElementById("rubro-nombre");
   const inpUniCmp = document.getElementById("rubro-nueva-unidad-compra");
   const inpUniVta = document.getElementById("rubro-nueva-unidad-venta");
-  const chkFrac = document.getElementById("rubro-fraccionamiento");
 
   if (titulo) titulo.textContent = "Nuevo Rubro";
   if (inpNombre) inpNombre.value = "";
   if (inpUniCmp) inpUniCmp.value = "";
   if (inpUniVta) inpUniVta.value = "";
-  if (chkFrac) chkFrac.checked = true;
 
   pintarChecksModalRubro(false);
   modal?.classList.add("open");
@@ -710,13 +749,11 @@ window.editarRubroCatalogo = function editarRubroCatalogo(nombreActual) {
   const inpNombre = document.getElementById("rubro-nombre");
   const inpUniCmp = document.getElementById("rubro-nueva-unidad-compra");
   const inpUniVta = document.getElementById("rubro-nueva-unidad-venta");
-  const chkFrac = document.getElementById("rubro-fraccionamiento");
 
   if (titulo) titulo.textContent = `Editar Rubro · ${item.nombre}`;
   if (inpNombre) inpNombre.value = item.nombre;
   if (inpUniCmp) inpUniCmp.value = "";
   if (inpUniVta) inpUniVta.value = "";
-  if (chkFrac) chkFrac.checked = Boolean(item.permiteDetallado);
 
   pintarChecksModalRubro(esQuesoDuro);
   modal?.classList.add("open");
@@ -770,14 +807,24 @@ window.renderMercancia = function renderMercancia() {
 
   (AppState.catalogoMercancia || []).forEach((item) => {
     const esQuesoDuro = String(item.nombre || "").trim().toLowerCase() === "queso duro";
-    const uCompra = esQuesoDuro ? ["Paño"] : item.unidadesCompra || ["Paño"];
-    const uVenta = item.unidadesVenta || ["Paño", "kg detallados"];
+    const uCompra = esQuesoDuro
+      ? ["Paño"]
+      : normalizarListaUnidades(item.unidadesCompra || ["Paño"]);
+    const uVenta = normalizarListaUnidades([
+      ...(item.unidadesVenta || ["Paño", "kg detallados"]),
+      ...(esQuesoDuro ? [] : uCompra)
+    ]);
+    const det =
+      typeof item.permiteDetallado === "boolean"
+        ? item.permiteDetallado
+        : uVenta.some((u) => u.toLowerCase().includes("kg"));
+
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><strong>${item.nombre}</strong></td>
       <td>${uCompra.join(", ")}</td>
       <td>${uVenta.join(", ")}</td>
-      <td>${item.permiteDetallado ? "Sí" : "No"}</td>
+      <td>${det ? "Sí" : "No"}</td>
       <td style="white-space:nowrap;">
         <button type="button" class="btn-secondary-outline btn-edit-rubro">Editar</button>
         <button type="button" class="btn-danger-outline btn-del-rubro">Eliminar</button>
@@ -871,6 +918,7 @@ window.renderClientes = function renderClientes() {
     tbody.appendChild(tr);
   });
 };
+
 function calcularCompraEnVivo() {
   const cantidad = Number(document.getElementById("cmp-cantidad")?.value || 0);
   const kgPorUnidad = Number(document.getElementById("cmp-kg-unidad")?.value || 0);
@@ -898,6 +946,7 @@ function refrescarSelectsCompraVenta() {
   const selUni = document.getElementById("cmp-unidad");
   const selCliVta = document.getElementById("vta-cliente");
   const selProdVta = document.getElementById("vta-producto");
+  const selUniVta = document.getElementById("vta-unidad");
   const selCliRec = document.getElementById("rec-cliente");
 
   const provs = AppState.proveedores || [];
@@ -928,7 +977,7 @@ function refrescarSelectsCompraVenta() {
     );
     const unidades =
       Array.isArray(itemRubro?.unidadesCompra) && itemRubro.unidadesCompra.length
-        ? itemRubro.unidadesCompra
+        ? normalizarListaUnidades(itemRubro.unidadesCompra)
         : AppState.unidadesCompraCatalogo || ["Paño", "Piezas"];
     selUni.innerHTML = unidades.map((u) => `<option value="${u}">${u}</option>`).join("");
     if (prev && unidades.includes(prev)) {
@@ -953,6 +1002,24 @@ function refrescarSelectsCompraVenta() {
     const disponibles = window.obtenerProductosDisponiblesParaCliente();
     selProdVta.innerHTML = disponibles.map((p) => `<option value="${p}">${p}</option>`).join("");
     if (prev && disponibles.includes(prev)) selProdVta.value = prev;
+  }
+
+  if (selUniVta) {
+    const prev = selUniVta.value;
+    const prodVtaActual = selProdVta?.value || "";
+    const itemRubroVta = (AppState.catalogoMercancia || []).find(
+      (r) => String(r.nombre || "").toLowerCase() === prodVtaActual.toLowerCase()
+    );
+    const unidadesVta = normalizarListaUnidades([
+      ...(itemRubroVta?.unidadesVenta || AppState.unidadesVentaCatalogo || ["Paño", "Piezas", "kg detallados"]),
+      ...(itemRubroVta?.unidadesCompra || [])
+    ]);
+    selUniVta.innerHTML = unidadesVta.map((u) => `<option value="${u}">${u}</option>`).join("");
+    if (prev && unidadesVta.includes(prev)) {
+      selUniVta.value = prev;
+    } else if (unidadesVta.includes("kg detallados")) {
+      selUniVta.value = "kg detallados";
+    }
   }
 
   const provUno = document.getElementById("mapa-prov-uno");
@@ -1818,15 +1885,21 @@ function configurarEventosModalRubro() {
     const nombre = (document.getElementById("rubro-nombre")?.value || "").trim();
     if (!nombre) return;
 
+    const esQuesoDuro = nombre.toLowerCase() === "queso duro";
+
     const uCompra = Array.from(
       document.querySelectorAll('#rubro-checks-compra input[type="checkbox"]:checked')
     ).map((cb) => cb.value);
 
-    const uVenta = Array.from(
+    const uVentaMarcadas = Array.from(
       document.querySelectorAll('#rubro-checks-venta input[type="checkbox"]:checked')
     ).map((cb) => cb.value);
 
-    const permiteDetallado = Boolean(document.getElementById("rubro-fraccionamiento")?.checked);
+    const uVentaFinal = normalizarListaUnidades([
+      ...uVentaMarcadas,
+      ...(esQuesoDuro ? [] : uCompra)
+    ]);
+    const permiteDetallado = uVentaFinal.some((u) => u.toLowerCase().includes("kg"));
 
     if (_rubroEditandoNombre && _rubroEditandoNombre.toLowerCase() !== nombre.toLowerCase()) {
       AppState.catalogoMercancia = (AppState.catalogoMercancia || []).filter(
@@ -1837,7 +1910,7 @@ function configurarEventosModalRubro() {
     registrarRubroEnCatalogo(
       nombre,
       uCompra.length ? uCompra : ["Paño"],
-      uVenta.length ? uVenta : ["Paño", "kg detallados"],
+      uVentaFinal.length ? uVentaFinal : ["Paño", "kg detallados"],
       permiteDetallado
     );
 
@@ -1917,6 +1990,10 @@ function initFormulariosSecundarios() {
   document.getElementById("cmp-producto")?.addEventListener("change", () => {
     refrescarSelectsCompraVenta();
     calcularCompraEnVivo();
+  });
+
+  document.getElementById("vta-producto")?.addEventListener("change", () => {
+    refrescarSelectsCompraVenta();
   });
 
   document.getElementById("cmp-foto")?.addEventListener("change", (e) => {
@@ -2208,6 +2285,7 @@ document.addEventListener("DOMContentLoaded", () => {
   asegurarCatalogosBase();
   saveState();
 
+  configurarEventosModalRubro();
   initNavegacion();
   initFormulariosSecundarios();
   actualizarBadgesRed();
