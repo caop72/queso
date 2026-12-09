@@ -383,13 +383,134 @@ function registrarRubroEnCatalogo(nombre, unidadesCompraArr, unidadesVentaArr, p
   renderTodo();
 }
 
+function renombrarUnidadEnCatalogo(tipo, nombreAnterior) {
+  const esCompra = tipo === "compra";
+  const anterior = String(nombreAnterior || "").trim();
+  if (!anterior) return;
+
+  const nuevoNombre = prompt(
+    `Editar nombre de la unidad de ${esCompra ? "compra" : "venta"}:`,
+    anterior
+  );
+  if (nuevoNombre === null) return;
+  const limpio = String(nuevoNombre || "").trim();
+  if (!limpio || limpio.toLowerCase() === anterior.toLowerCase()) return;
+
+  if (esCompra) {
+    AppState.unidadesCompraCatalogo = normalizarListaUnidades(
+      (AppState.unidadesCompraCatalogo || []).map((u) =>
+        String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
+      )
+    );
+    _unidadesCompraTemporales = normalizarListaUnidades(
+      _unidadesCompraTemporales.map((u) =>
+        String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
+      )
+    );
+    (AppState.catalogoMercancia || []).forEach((r) => {
+      if (Array.isArray(r.unidadesCompra)) {
+        r.unidadesCompra = normalizarListaUnidades(
+          r.unidadesCompra.map((u) =>
+            String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
+          )
+        );
+      }
+    });
+    (AppState.compras || []).forEach((c) => {
+      if (String(c.unidad || "").toLowerCase() === anterior.toLowerCase()) {
+        c.unidad = limpio;
+      }
+    });
+  } else {
+    AppState.unidadesVentaCatalogo = normalizarListaUnidades(
+      (AppState.unidadesVentaCatalogo || []).map((u) =>
+        String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
+      )
+    );
+    _unidadesVentaTemporales = normalizarListaUnidades(
+      _unidadesVentaTemporales.map((u) =>
+        String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
+      )
+    );
+    (AppState.catalogoMercancia || []).forEach((r) => {
+      if (Array.isArray(r.unidadesVenta)) {
+        r.unidadesVenta = normalizarListaUnidades(
+          r.unidadesVenta.map((u) =>
+            String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
+          )
+        );
+      }
+    });
+    (AppState.ventas || []).forEach((v) => {
+      if (String(v.unidad || "").toLowerCase() === anterior.toLowerCase()) {
+        v.unidad = limpio;
+      }
+    });
+  }
+
+  saveState();
+  renderTodo();
+  const esQuesoDuro =
+    String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
+  pintarChecksModalRubro(esQuesoDuro);
+}
+
+function borrarUnidadDelCatalogo(tipo, nombreUnidad) {
+  const esCompra = tipo === "compra";
+  const limpio = String(nombreUnidad || "").trim();
+  if (!limpio) return;
+
+  if (!confirm(`¿Borrar la unidad "${limpio}" del catálogo de ${esCompra ? "compra" : "venta"}?`)) {
+    return;
+  }
+
+  if (esCompra) {
+    AppState.unidadesCompraCatalogo = (AppState.unidadesCompraCatalogo || []).filter(
+      (u) => String(u).toLowerCase() !== limpio.toLowerCase()
+    );
+    _unidadesCompraTemporales = _unidadesCompraTemporales.filter(
+      (u) => String(u).toLowerCase() !== limpio.toLowerCase()
+    );
+    (AppState.catalogoMercancia || []).forEach((r) => {
+      if (Array.isArray(r.unidadesCompra)) {
+        r.unidadesCompra = r.unidadesCompra.filter(
+          (u) => String(u).toLowerCase() !== limpio.toLowerCase()
+        );
+      }
+    });
+  } else {
+    AppState.unidadesVentaCatalogo = (AppState.unidadesVentaCatalogo || []).filter(
+      (u) => String(u).toLowerCase() !== limpio.toLowerCase()
+    );
+    _unidadesVentaTemporales = _unidadesVentaTemporales.filter(
+      (u) => String(u).toLowerCase() !== limpio.toLowerCase()
+    );
+    (AppState.catalogoMercancia || []).forEach((r) => {
+      if (Array.isArray(r.unidadesVenta)) {
+        r.unidadesVenta = r.unidadesVenta.filter(
+          (u) => String(u).toLowerCase() !== limpio.toLowerCase()
+        );
+      }
+    });
+  }
+
+  saveState();
+  renderTodo();
+  const esQuesoDuro =
+    String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
+  pintarChecksModalRubro(esQuesoDuro);
+}
+
 function pintarChecksModalRubro(esQuesoDuro = false) {
   const contCompra = document.getElementById("rubro-checks-compra");
   const contVenta = document.getElementById("rubro-checks-venta");
   if (!contCompra || !contVenta) return;
 
-  const catalogoCompra = AppState.unidadesCompraCatalogo || ["Paño", "Piezas", "Caja", "Unidad"];
-  const catalogoVenta = AppState.unidadesVentaCatalogo || ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"];
+  const baseInicialCompra = ["Paño", "Piezas", "Caja", "Unidad"];
+  const baseInicialVenta = ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"];
+
+  const catalogoCompra = AppState.unidadesCompraCatalogo || baseInicialCompra;
+  const catalogoVenta = AppState.unidadesVentaCatalogo || baseInicialVenta;
 
   const opcionesCompra = esQuesoDuro
     ? ["Paño"]
@@ -401,6 +522,7 @@ function pintarChecksModalRubro(esQuesoDuro = false) {
   opcionesCompra.forEach((u) => {
     const lbl = document.createElement("label");
     lbl.className = "check-pill";
+
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.value = u;
@@ -417,9 +539,38 @@ function pintarChecksModalRubro(esQuesoDuro = false) {
         );
       }
     });
+
     const sp = document.createElement("span");
     sp.textContent = u;
     lbl.append(cb, sp);
+
+    const esBase = baseInicialCompra.some((b) => b.toLowerCase() === u.toLowerCase());
+    if (!esQuesoDuro && !esBase) {
+      const btnEdit = document.createElement("button");
+      btnEdit.type = "button";
+      btnEdit.className = "check-pill-accion";
+      btnEdit.title = `Editar unidad "${u}"`;
+      btnEdit.textContent = "✎";
+      btnEdit.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        renombrarUnidadEnCatalogo("compra", u);
+      });
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "check-pill-accion check-pill-borrar";
+      btnDel.title = `Borrar unidad "${u}"`;
+      btnDel.textContent = "×";
+      btnDel.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        borrarUnidadDelCatalogo("compra", u);
+      });
+
+      lbl.append(btnEdit, btnDel);
+    }
+
     contCompra.appendChild(lbl);
   });
 
@@ -427,6 +578,7 @@ function pintarChecksModalRubro(esQuesoDuro = false) {
   opcionesVenta.forEach((u) => {
     const lbl = document.createElement("label");
     lbl.className = "check-pill";
+
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.value = u;
@@ -440,9 +592,38 @@ function pintarChecksModalRubro(esQuesoDuro = false) {
         );
       }
     });
+
     const sp = document.createElement("span");
     sp.textContent = u;
     lbl.append(cb, sp);
+
+    const esBase = baseInicialVenta.some((b) => b.toLowerCase() === u.toLowerCase());
+    if (!esBase) {
+      const btnEdit = document.createElement("button");
+      btnEdit.type = "button";
+      btnEdit.className = "check-pill-accion";
+      btnEdit.title = `Editar unidad "${u}"`;
+      btnEdit.textContent = "✎";
+      btnEdit.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        renombrarUnidadEnCatalogo("venta", u);
+      });
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "check-pill-accion check-pill-borrar";
+      btnDel.title = `Borrar unidad "${u}"`;
+      btnDel.textContent = "×";
+      btnDel.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        borrarUnidadDelCatalogo("venta", u);
+      });
+
+      lbl.append(btnEdit, btnDel);
+    }
+
     contVenta.appendChild(lbl);
   });
 }
