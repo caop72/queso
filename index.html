@@ -151,7 +151,7 @@
             <div class="card-header-row">
               <div>
                 <h3>Registrar Compra</h3>
-                <p class="helper-text">Seleccione proveedor, producto y unidad configurada (con opción <strong>+</strong> para añadir unidad o crear rubro), cantidad, kg por paño si aplica, precio de compra ($), ubicación en mapa y time.</p>
+                <p class="helper-text">Seleccione proveedor, producto y unidad configurada (con opción <strong>+</strong> para añadir unidad), cantidad, kg por paño si aplica, precio de compra ($), ubicación en mapa y time.</p>
               </div>
               <span id="compra-time-badge" class="pill pill-neutral">Time: --</span>
             </div>
@@ -164,10 +164,7 @@
 
               <div class="form-group">
                 <label for="cmp-producto">Producto del Proveedor</label>
-                <div class="input-with-plus">
-                  <select id="cmp-producto" required></select>
-                  <button type="button" id="btn-cmp-add-rubro" class="btn-plus" title="Crear nuevo rubro">+</button>
-                </div>
+                <select id="cmp-producto" required></select>
               </div>
 
               <div class="form-group">
@@ -243,7 +240,7 @@
             </div>
           </div>
         </section>
-
+        
         <!-- 3. DEPÓSITO -->
         <section id="tab-deposito" class="tab-panel">
           <div class="kpi-grid">
