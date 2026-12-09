@@ -1,301 +1,55 @@
-const DATOS_PRUEBA_INICIALES = {
-  pinAcceso: "1234",
-  tasaCambio: 48.5,
-  coords: { lat: 9.9115, lng: -67.3536 },
-  catalogoMercancia: [
-    {
-      nombre: "Queso Duro",
-      unidadesCompra: ["Paño"],
-      unidadesVenta: ["Paño", "kg detallados"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Queso Blanco Semiduro",
-      unidadesCompra: ["Paño", "Caja"],
-      unidadesVenta: ["Paño", "kg detallados", "Piezas"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Queso Guayanés",
-      unidadesCompra: ["Paño", "Unidad"],
-      unidadesVenta: ["Paño", "kg detallados", "Piezas"],
-      permiteDetallado: true
-    }
-  ],
-  unidadesCompraCatalogo: ["Paño", "Caja", "Unidad"],
-  unidadesVentaCatalogo: ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"],
-  proveedores: [
-    {
-      id: "PRV-001",
-      nombreTienda: "Finca El Samán",
-      telefono: "0414-1000101",
-      productos: ["Queso Duro", "Queso Blanco Semiduro"],
-      lat: 8.9114,
-      lng: -67.3589
-    },
-    {
-      id: "PRV-002",
-      nombreTienda: "Hato La Candelaria",
-      telefono: "0414-1000102",
-      productos: ["Queso Duro", "Queso Guayanés"],
-      lat: 8.9242,
-      lng: -67.4292
-    },
-    {
-      id: "PRV-003",
-      nombreTienda: "Agropecuaria Morichal",
-      telefono: "0414-1000103",
-      productos: ["Queso Blanco Semiduro", "Queso Guayanés"],
-      lat: 9.2156,
-      lng: -66.0072
-    }
-  ],
-  compras: [
-    {
-      id: "lot-prueba-01",
-      idempotencyKey: "lot-prueba-01",
-      time: "09/12/2026 07:15",
-      fecha: "2026-12-09",
-      ubicacion: "San Juan de los Morros / Guárico",
-      lat: 9.9115,
-      lng: -67.3536,
-      proveedorId: "PRV-001",
-      proveedorNombre: "Finca El Samán",
-      producto: "Queso Duro",
-      unidad: "Paño",
-      cantidad: 20,
-      kgPorPano: 8.5,
-      kgTotales: 170,
-      precioCompraUsd: 4.2,
-      totalUsd: 714,
-      tasaCambio: 48.5,
-      totalBs: 34629
-    },
-    {
-      id: "lot-prueba-02",
-      idempotencyKey: "lot-prueba-02",
-      time: "09/12/2026 08:05",
-      fecha: "2026-12-09",
-      ubicacion: "Calabozo / Guárico",
-      lat: 8.9242,
-      lng: -67.4292,
-      proveedorId: "PRV-002",
-      proveedorNombre: "Hato La Candelaria",
-      producto: "Queso Guayanés",
-      unidad: "Unidad",
-      cantidad: 15,
-      kgPorPano: 6,
-      kgTotales: 90,
-      precioCompraUsd: 4.8,
-      totalUsd: 432,
-      tasaCambio: 48.5,
-      totalBs: 20952
-    },
-    {
-      id: "lot-prueba-03",
-      idempotencyKey: "lot-prueba-03",
-      time: "09/12/2026 08:50",
-      fecha: "2026-12-09",
-      ubicacion: "Valle de la Pascua / Guárico",
-      lat: 9.2156,
-      lng: -66.0072,
-      proveedorId: "PRV-003",
-      proveedorNombre: "Agropecuaria Morichal",
-      producto: "Queso Blanco Semiduro",
-      unidad: "Paño",
-      cantidad: 12,
-      kgPorPano: 7.5,
-      kgTotales: 90,
-      precioCompraUsd: 4.5,
-      totalUsd: 405,
-      tasaCambio: 48.5,
-      totalBs: 19642.5
-    }
-  ],
-  clientes: [
-    {
-      id: "CLI-001",
-      nombreApellidos: "Distribuidora Los Llanos",
-      cedula: "J-40112233-1",
-      telefono: "0424-2000201",
-      productos: ["Queso Duro", "Queso Blanco Semiduro"],
-      lat: 8.915,
-      lng: -67.35
-    },
-    {
-      id: "CLI-002",
-      nombreApellidos: "Bodegón y Frigorífico Central",
-      cedula: "J-30987654-2",
-      telefono: "0424-2000202",
-      productos: ["Queso Duro", "Queso Guayanés"],
-      lat: 8.928,
-      lng: -67.42
-    }
-  ],
-  ventas: [
-    {
-      id: "vta-prueba-01",
-      idempotencyKey: "vta-prueba-01",
-      time: "09/12/2026 09:30",
-      fecha: "2026-12-09",
-      clienteId: "CLI-001",
-      clienteNombre: "Distribuidora Los Llanos",
-      producto: "Queso Duro",
-      idProducto: "lot-prueba-01",
-      unidad: "kg detallados",
-      kilos: 85,
-      kilosNetos: 83.5,
-      mermaRealKg: 1.5,
-      devolucionKg: 1.5,
-      devolucionNota: "Ajuste por humedad en transporte",
-      precioVentaUsd: 5.6,
-      totalVentaNetoUsd: 467.6,
-      tasaCambio: 48.5,
-      totalVentaNetoBs: 22678.6,
-      abonos: [
-        {
-          id: "abn-prueba-01",
-          idempotencyKey: "abn-prueba-01",
-          fecha: "2026-12-09",
-          monto: 300,
-          tasaCambio: 48.5,
-          montoBs: 14550
-        }
-      ],
-      restaUsd: 167.6,
-      fotoBase64: "",
-      lat: 8.915,
-      lng: -67.35
-    },
-    {
-      id: "vta-prueba-02",
-      idempotencyKey: "vta-prueba-02",
-      time: "09/12/2026 10:15",
-      fecha: "2026-12-09",
-      clienteId: "CLI-002",
-      clienteNombre: "Bodegón y Frigorífico Central",
-      producto: "Queso Guayanés",
-      idProducto: "lot-prueba-02",
-      unidad: "Paño",
-      kilos: 45,
-      kilosNetos: 45,
-      mermaRealKg: 0,
-      devolucionKg: 0,
-      devolucionNota: "",
-      precioVentaUsd: 6.2,
-      totalVentaNetoUsd: 279,
-      tasaCambio: 48.5,
-      totalVentaNetoBs: 13531.5,
-      abonos: [
-        {
-          id: "abn-prueba-02",
-          idempotencyKey: "abn-prueba-02",
-          fecha: "2026-12-09",
-          monto: 279,
-          tasaCambio: 48.5,
-          montoBs: 13531.5
-        }
-      ],
-      restaUsd: 0,
-      fotoBase64: "",
-      lat: 8.928,
-      lng: -67.42
-    }
-  ],
-  gastos: [
-    {
-      id: "gst-prueba-01",
-      idempotencyKey: "gst-prueba-01",
-      concepto: "Combustible y peajes ruta Guárico",
-      monto: 48,
-      fecha: "2026-12-09",
-      tasaCambio: 48.5,
-      montoBs: 2328
-    },
-    {
-      id: "gst-prueba-02",
-      idempotencyKey: "gst-prueba-02",
-      concepto: "Hielo y bolsas térmicas de despacho",
-      monto: 22,
-      fecha: "2026-12-09",
-      tasaCambio: 48.5,
-      montoBs: 1067
-    }
-  ],
-  reclamos: [
-    {
-      id: "rec-prueba-01",
-      clienteId: "CLI-001",
-      clienteNombre: "Distribuidora Los Llanos",
-      motivo: "1.5 kg con exceso de suero en lote matutino",
-      monto: 8.4,
-      estado: "En revisión",
-      fecha: "2026-12-09"
-    }
-  ],
-  vehiculos: [
-    {
-      id: "veh-prueba-01",
-      placa: "AE458BG",
-      modelo: "NPR Refrigerado",
-      poliza: "POL-2026-8841",
-      vencimiento: "2027-06-30",
-      estado: "Activo"
-    }
-  ],
-  mensajes: [
-    {
-      id: "msg-prueba-01",
-      autor: "cesar (Mediador)",
-      texto: "Lote de Queso Duro de Finca El Samán verificado y listo para reparto.",
-      hora: "08:20",
-      propio: true
-    },
-    {
-      id: "msg-prueba-02",
-      autor: "Distribuidora Los Llanos",
-      texto: "Recibido el despacho de la mañana, confirmamos abono parcial.",
-      hora: "10:05",
-      propio: false
-    }
-  ]
-};
-
-function asegurarDatosPruebaSiEstaVacio() {
-  const s = window.AppState;
-  if (!s || typeof s !== "object") return;
-
-  const noTieneDatos =
-    (!Array.isArray(s.proveedores) || s.proveedores.length === 0) &&
-    (!Array.isArray(s.compras) || s.compras.length === 0) &&
-    (!Array.isArray(s.clientes) || s.clientes.length === 0) &&
-    (!Array.isArray(s.ventas) || s.ventas.length === 0) &&
-    (!Array.isArray(s.gastos) || s.gastos.length === 0);
-
-  if (noTieneDatos) {
-    s.pinAcceso = s.pinAcceso || DATOS_PRUEBA_INICIALES.pinAcceso;
-    s.tasaCambio = Number(s.tasaCambio) > 0 ? Number(s.tasaCambio) : DATOS_PRUEBA_INICIALES.tasaCambio;
-    s.coords = s.coords || { ...DATOS_PRUEBA_INICIALES.coords };
-    s.catalogoMercancia = JSON.parse(JSON.stringify(DATOS_PRUEBA_INICIALES.catalogoMercancia));
-    s.unidadesCompraCatalogo = [...DATOS_PRUEBA_INICIALES.unidadesCompraCatalogo];
-    s.unidadesVentaCatalogo = [...DATOS_PRUEBA_INICIALES.unidadesVentaCatalogo];
-    s.proveedores = JSON.parse(JSON.stringify(DATOS_PRUEBA_INICIALES.proveedores));
-    s.compras = JSON.parse(JSON.stringify(DATOS_PRUEBA_INICIALES.compras));
-    s.clientes = JSON.parse(JSON.stringify(DATOS_PRUEBA_INICIALES.clientes));
-    s.ventas = JSON.parse(JSON.stringify(DATOS_PRUEBA_INICIALES.ventas));
-    s.gastos = JSON.parse(JSON.stringify(DATOS_PRUEBA_INICIALES.gastos));
-    s.reclamos = JSON.parse(JSON.stringify(DATOS_PRUEBA_INICIALES.reclamos));
-    s.vehiculos = JSON.parse(JSON.stringify(DATOS_PRUEBA_INICIALES.vehiculos));
-    s.mensajes = JSON.parse(JSON.stringify(DATOS_PRUEBA_INICIALES.mensajes));
-    if (typeof window.saveState === "function") {
-      window.saveState();
-    }
-  }
-}
-
 function eliminarBotonesMasProhibidos() {
   document.getElementById("btn-cmp-add-unidad")?.remove();
   document.getElementById("btn-vta-add-unidad")?.remove();
+}
+
+function asegurarCatalogosBase() {
+  const s = window.AppState;
+  if (!s || typeof s !== "object") return;
+
+  s.pinAcceso = s.pinAcceso || "1234";
+  s.tasaCambio = Number(s.tasaCambio) > 0 ? Number(s.tasaCambio) : 48.5;
+  s.coords = s.coords || { lat: 9.9115, lng: -67.3536 };
+
+  if (!Array.isArray(s.catalogoMercancia) || s.catalogoMercancia.length === 0) {
+    s.catalogoMercancia = [
+      {
+        nombre: "Queso Duro",
+        unidadesCompra: ["Paño"],
+        unidadesVenta: ["Paño", "kg detallados"],
+        permiteDetallado: true
+      },
+      {
+        nombre: "Queso Blanco Semiduro",
+        unidadesCompra: ["Paño", "Caja"],
+        unidadesVenta: ["Paño", "kg detallados", "Piezas"],
+        permiteDetallado: true
+      },
+      {
+        nombre: "Queso Guayanés",
+        unidadesCompra: ["Paño", "Unidad"],
+        unidadesVenta: ["Paño", "kg detallados", "Piezas"],
+        permiteDetallado: true
+      }
+    ];
+  }
+
+  if (!Array.isArray(s.unidadesCompraCatalogo) || s.unidadesCompraCatalogo.length === 0) {
+    s.unidadesCompraCatalogo = ["Paño", "Caja", "Unidad"];
+  }
+
+  if (!Array.isArray(s.unidadesVentaCatalogo) || s.unidadesVentaCatalogo.length === 0) {
+    s.unidadesVentaCatalogo = ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"];
+  }
+
+  s.proveedores = Array.isArray(s.proveedores) ? s.proveedores : [];
+  s.clientes = Array.isArray(s.clientes) ? s.clientes : [];
+  s.compras = Array.isArray(s.compras) ? s.compras : [];
+  s.ventas = Array.isArray(s.ventas) ? s.ventas : [];
+  s.gastos = Array.isArray(s.gastos) ? s.gastos : [];
+  s.reclamos = Array.isArray(s.reclamos) ? s.reclamos : [];
+  s.vehiculos = Array.isArray(s.vehiculos) ? s.vehiculos : [];
+  s.mensajes = Array.isArray(s.mensajes) ? s.mensajes : [];
 }
 
 window.obtenerProductosDisponiblesParaCliente = function obtenerProductosDisponiblesParaCliente() {
@@ -311,9 +65,9 @@ function registrarRubroEnCatalogo(nombre, unidadesCompraArr, unidadesVentaArr, p
 
   const uCompra = esQuesoDuro
     ? ["Paño"]
-    : (Array.isArray(unidadesCompraArr) && unidadesCompraArr.length > 0
+    : Array.isArray(unidadesCompraArr) && unidadesCompraArr.length > 0
       ? unidadesCompraArr
-      : ["Paño"]);
+      : ["Paño"];
 
   const uVenta =
     Array.isArray(unidadesVentaArr) && unidadesVentaArr.length > 0
@@ -430,7 +184,7 @@ window.renderMercancia = function renderMercancia() {
 
   (AppState.catalogoMercancia || []).forEach((item) => {
     const esQuesoDuro = String(item.nombre || "").trim().toLowerCase() === "queso duro";
-    const uCompra = esQuesoDuro ? ["Paño"] : (item.unidadesCompra || ["Paño"]);
+    const uCompra = esQuesoDuro ? ["Paño"] : item.unidadesCompra || ["Paño"];
     const uVenta = item.unidadesVenta || ["Paño", "kg detallados"];
     const tr = document.createElement("tr");
     tr.innerHTML = `
@@ -733,7 +487,8 @@ function normalizarEstadoSheets(st) {
         const cantidad = toNum(c.unidades ?? c.cantidad, 0);
         const totalUsd = toNum(c.total ?? c.totalUsd ?? c.total_usd, 0);
         const base = kgTotales > 0 ? kgTotales : cantidad;
-        const precioCompraUsd = base > 0 ? Number((totalUsd / base).toFixed(4)) : toNum(c.precioCompraUsd, 0);
+        const precioCompraUsd =
+          base > 0 ? Number((totalUsd / base).toFixed(4)) : toNum(c.precioCompraUsd, 0);
 
         return {
           ...c,
@@ -745,7 +500,10 @@ function normalizarEstadoSheets(st) {
           producto: c.productoNombre || c.producto || "Producto",
           unidad: c.unidadMedida || c.unidad || "Paño",
           cantidad,
-          kgPorPano: cantidad > 0 && kgTotales > 0 ? Number((kgTotales / cantidad).toFixed(2)) : toNum(c.kgPorPano, 0),
+          kgPorPano:
+            cantidad > 0 && kgTotales > 0
+              ? Number((kgTotales / cantidad).toFixed(2))
+              : toNum(c.kgPorPano, 0),
           kgTotales,
           precioCompraUsd,
           totalUsd,
@@ -762,17 +520,19 @@ function normalizarEstadoSheets(st) {
         const devKg = toNum(v.devolucionKg ?? v.mermaKg ?? v.devolucion_kg, 0);
         const totalNeto = toNum(v.total ?? v.totalVentaNetoUsd ?? v.total_venta_usd, 0);
         const baseKg = Math.max(0, kilos - devKg);
-        const precio = baseKg > 0 ? Number((totalNeto / baseKg).toFixed(4)) : toNum(v.precioVentaUsd, 0);
+        const precio =
+          baseKg > 0 ? Number((totalNeto / baseKg).toFixed(4)) : toNum(v.precioVentaUsd, 0);
         const abonoIni = toNum(v.abonoInicialUsd ?? v.abono, 0);
         const abonos = Array.isArray(v.abonos)
           ? v.abonos
           : abonoIni > 0
-          ? [{ id: `abn-sh-${i + 1}`, fecha: v.fecha || "", monto: abonoIni }]
-          : [];
+            ? [{ id: `abn-sh-${i + 1}`, fecha: v.fecha || "", monto: abonoIni }]
+            : [];
         const abonadoTotal = abonos.reduce((acc, a) => acc + toNum(a.monto, 0), 0);
-        const resta = v.restaUsd !== undefined && v.restaUsd !== ""
-          ? toNum(v.restaUsd, Math.max(0, totalNeto - abonadoTotal))
-          : Math.max(0, totalNeto - abonadoTotal);
+        const resta =
+          v.restaUsd !== undefined && v.restaUsd !== ""
+            ? toNum(v.restaUsd, Math.max(0, totalNeto - abonadoTotal))
+            : Math.max(0, totalNeto - abonadoTotal);
 
         return {
           ...v,
@@ -859,20 +619,22 @@ async function sincronizarDesdeSheets() {
           lng: Number(p.lng)
         }));
 
-      if (provs.length) AppState.proveedores = provs;
-      if (clis.length) AppState.clientes = clis;
+      AppState.proveedores = provs;
+      AppState.clientes = clis;
     }
 
-    if (Array.isArray(st.proveedores) && st.proveedores.length) AppState.proveedores = st.proveedores;
-    if (Array.isArray(st.clientes) && st.clientes.length) AppState.clientes = st.clientes;
-    if (Array.isArray(st.catalogoMercancia) && st.catalogoMercancia.length) AppState.catalogoMercancia = st.catalogoMercancia;
-    if (st.compras.length) AppState.compras = st.compras;
-    if (st.ventas.length) AppState.ventas = st.ventas;
-    if (st.gastos.length) AppState.gastos = st.gastos;
+    if (Array.isArray(st.proveedores)) AppState.proveedores = st.proveedores;
+    if (Array.isArray(st.clientes)) AppState.clientes = st.clientes;
+    if (Array.isArray(st.catalogoMercancia) && st.catalogoMercancia.length) {
+      AppState.catalogoMercancia = st.catalogoMercancia;
+    }
+    if (Array.isArray(st.compras)) AppState.compras = st.compras;
+    if (Array.isArray(st.ventas)) AppState.ventas = st.ventas;
+    if (Array.isArray(st.gastos)) AppState.gastos = st.gastos;
     if (Array.isArray(st.reclamos)) AppState.reclamos = st.reclamos;
     if (Array.isArray(st.mensajes)) AppState.mensajes = st.mensajes;
     if (Array.isArray(st.mermas)) AppState.mermas = st.mermas;
-    if (Array.isArray(st.vehiculos) && st.vehiculos.length) AppState.vehiculos = st.vehiculos;
+    if (Array.isArray(st.vehiculos)) AppState.vehiculos = st.vehiculos;
 
     saveState();
     if (typeof renderTodo === "function") renderTodo();
@@ -880,7 +642,7 @@ async function sincronizarDesdeSheets() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  asegurarDatosPruebaSiEstaVacio();
+  asegurarCatalogosBase();
   eliminarBotonesMasProhibidos();
   initFormulariosSecundarios();
   if (typeof renderTodo === "function") {
