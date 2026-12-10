@@ -3,52 +3,35 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>La Quesera — Operación en Vivo</title>
+  <title>La Quesera — Operación y Control</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
-      --bg: #f4f6f9;
-      --surface: #ffffff;
-      --ink: #111827;
-      --ink-secondary: #6b7280;
-      --border: #e5e7eb;
-      --accent: #eab308;
-      --accent-dark: #ca8a04;
-      --danger: #dc2626;
-      --ok: #16a34a;
-      --warn: #d97706;
+      --bg-app: #f4f6f9;
+      --bg-card: #ffffff;
+      --bg-sidebar: #ffffff;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --primary: #eab308;
+      --primary-hover: #ca8a04;
+      --border: #e2e8f0;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
     }
 
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--ink);
-    }
-    
-    .check-pill-accion {
-      border: 0;
-      background: transparent;
-      cursor: pointer;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 0 2px;
-      line-height: 1;
-      color: #4b5563;
+      background: var(--bg-app);
+      color: var(--text-main);
     }
 
-    .check-pill-accion:hover {
-      color: #111827;
-    }
-
-    .check-pill-borrar:hover {
-      color: var(--danger);
-    }
-    
     .topbar {
-      height: 56px;
-      background: var(--surface);
+      height: 58px;
+      background: var(--bg-card);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
@@ -56,15 +39,14 @@
       padding: 0 16px;
       position: sticky;
       top: 0;
-      z-index: 50;
-      gap: 10px;
-      flex-wrap: wrap;
+      z-index: 30;
     }
 
-    .topbar-left {
+    .topbar-left,
+    .topbar-right {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
 
     .badge-rol {
@@ -74,208 +56,126 @@
       font-size: 12px;
       padding: 4px 10px;
       border-radius: 999px;
-      text-transform: uppercase;
     }
 
-    .topbar-status {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      color: var(--ink-secondary);
+    .badge-online {
+      background: #dcfce7;
+      color: #166534;
+      font-weight: 600;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
     }
 
     .layout {
       display: flex;
-      min-height: calc(100vh - 56px);
+      min-height: calc(100vh - 58px);
     }
 
     .sidebar {
-      width: 220px;
-      background: var(--surface);
+      width: 225px;
+      min-width: 225px;
+      background: var(--bg-sidebar);
       border-right: 1px solid var(--border);
       padding: 12px 8px;
-      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .sidebar.collapsed {
+      display: none;
     }
 
     .nav-btn {
       width: 100%;
       text-align: left;
       background: transparent;
-      border: 0;
-      padding: 10px 14px;
+      border: none;
       border-radius: 8px;
+      padding: 10px 14px;
       font-size: 14px;
       font-weight: 500;
-      color: var(--ink);
+      color: var(--text-main);
       cursor: pointer;
-      margin-bottom: 4px;
-      display: block;
+      transition: background 0.15s ease, color 0.15s ease;
     }
 
-    .nav-btn:hover { background: #f3f4f6; }
+    .nav-btn:hover {
+      background: #f1f5f9;
+    }
+
     .nav-btn.active {
-      background: var(--accent);
+      background: var(--primary);
       color: #111827;
       font-weight: 700;
     }
 
-    .main {
+    .main-content {
       flex: 1;
-      padding: 20px;
-      max-width: 1280px;
-      margin: 0 auto;
-      width: 100%;
+      padding: 24px;
+      overflow-x: auto;
     }
-
-    .vista { display: none; }
-    .vista.active { display: block; }
 
     .card {
-      background: var(--surface);
+      background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 18px;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
     }
 
-    .card-header-flex {
+    .card-header {
       display: flex;
-      justify-content: space-between;
       align-items: flex-start;
-      gap: 12px;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
       flex-wrap: wrap;
-      margin-bottom: 14px;
     }
 
-    .card h2, .card h3 {
-      margin: 0 0 4px 0;
-    }
-
-    .muted {
-      color: var(--ink-secondary);
-      font-size: 13px;
-      margin: 0;
-    }
-
-    .grid-form {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 14px;
-      margin-bottom: 14px;
-    }
-
-    .field label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      color: #374151;
-      margin-bottom: 5px;
-    }
-
-    .field input,
-    .field select,
-    .field textarea {
-      width: 100%;
-      padding: 9px 11px;
-      border: 1px solid #d1d5db;
-      border-radius: 8px;
-      font-size: 14px;
-      background: #fff;
-      color: var(--ink);
-    }
-
-    .field select[multiple] {
-      min-height: 86px;
-    }
-
-    .field input[readonly] {
-      background: #f9fafb;
-      color: #374151;
-    }
-
-    #cmp-time,
-    #vta-time {
-      background: #111827;
-      color: #facc15;
-      border: 1px solid #374151;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    .card-title {
+      margin: 0 0 4px;
+      font-size: 20px;
       font-weight: 700;
-      letter-spacing: 0.05em;
     }
 
-    .inline-plus {
-      display: flex;
-      gap: 6px;
-      align-items: center;
+    .card-subtitle {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-muted);
     }
 
     .btn-primary {
-      background: var(--accent);
+      background: var(--primary);
       color: #111827;
-      border: 0;
+      border: none;
       border-radius: 8px;
       padding: 10px 16px;
-      font-weight: 700;
       font-size: 14px;
+      font-weight: 700;
       cursor: pointer;
     }
 
-    .btn-primary:hover { background: var(--accent-dark); color: #fff; }
-
-    .btn-block {
-      width: 100%;
-      padding: 12px 16px;
-      font-size: 15px;
+    .btn-primary:hover {
+      background: var(--primary-hover);
     }
 
-    .btn-secondary-outline {
-      background: #fff;
-      color: #111827;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .btn-danger-outline {
-      background: #fff;
-      color: var(--danger);
-      border: 1px solid #fca5a5;
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .summary-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      margin-top: 14px;
-    }
-
-    .summary-box {
+    .btn-secondary {
+      background: #f1f5f9;
+      color: var(--text-main);
       border: 1px solid var(--border);
-      background: #f9fafb;
-      border-radius: 10px;
-      padding: 14px;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
     }
 
-    .summary-box .label {
-      font-size: 12px;
-      color: var(--ink-secondary);
-      margin-bottom: 4px;
-    }
-
-    .summary-box .val {
-      font-size: 22px;
-      font-weight: 800;
-      color: var(--ink);
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
     }
 
     table {
@@ -284,619 +184,347 @@
       font-size: 14px;
     }
 
-    th, td {
+    thead th {
       text-align: left;
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: middle;
-    }
-
-    th {
       font-size: 11px;
-      text-transform: uppercase;
-      color: var(--ink-secondary);
-      background: #f9fafb;
-    }
-
-    .check-group {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 6px;
-    }
-
-    .check-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      border: 1px solid #d1d5db;
-      border-radius: 999px;
-      padding: 5px 10px;
-      font-size: 13px;
-      cursor: pointer;
-      background: #fff;
-    }
-
-    .time-pill {
-      background: #f3f4f6;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #374151;
-    }
-
-    .semaforo {
-      display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 12px;
       font-weight: 700;
-    }
-    .semaforo-verde { background: #dcfce7; color: #166534; }
-    .semaforo-amarillo { background: #fef3c7; color: #92400e; }
-
-    #map {
-      height: 440px;
-      width: 100%;
-      border-radius: 10px;
-      border: 1px solid var(--border);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      background: #f8fafc;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
     }
 
-    .mapa-filtros-debajo {
-      margin-top: 16px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border);
-    }
-
-    .ruta-box {
-      margin-top: 14px;
-      padding: 14px;
-      border-radius: 10px;
-      background: #f9fafb;
-      border: 1px solid var(--border);
+    tbody td {
+      padding: 12px 14px;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle;
     }
 
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(17, 24, 39, 0.55);
+      background: rgba(15, 23, 42, 0.55);
       display: none;
       align-items: center;
       justify-content: center;
       padding: 16px;
-      z-index: 200;
+      z-index: 999;
     }
 
     .modal-backdrop.open {
       display: flex;
     }
 
-    .modal-card {
-      background: #fff;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      max-width: 540px;
+    .modal-box {
+      background: #ffffff;
+      border-radius: 14px;
       width: 100%;
-      padding: 20px;
-      box-shadow: 0 20px 35px rgba(0, 0, 0, 0.18);
+      max-width: 480px;
+      padding: 22px;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
     }
 
-    .chat-box {
-      max-height: 320px;
-      overflow-y: auto;
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .modal-header h3 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .form-group input[type="text"] {
+      width: 100%;
+      padding: 9px 12px;
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      background: #f9fafb;
-      margin-bottom: 12px;
-    }
-
-    .msg-bubble {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 12px;
-      margin-bottom: 8px;
-      max-width: 80%;
-    }
-
-    .msg-bubble.own {
-      margin-left: auto;
-      background: #fef9c3;
-      border-color: #fde047;
-    }
-
-    .thumb-preview {
-      max-height: 76px;
       border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+
+    .modal-footer {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    #mapa-operativo {
+      height: 360px;
+      width: 100%;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      margin-top: 6px;
-      display: none;
     }
 
     @media (max-width: 768px) {
-      .layout { flex-direction: column; }
-      .sidebar { width: 100%; display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); }
-      .nav-btn { width: auto; white-space: nowrap; }
+      .layout {
+        flex-direction: column;
+      }
+      .sidebar {
+        width: 100%;
+        min-width: 100%;
+        flex-direction: row;
+        overflow-x: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .nav-btn {
+        width: auto;
+        white-space: nowrap;
+      }
     }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <button type="button" id="btn-menu-toggle" class="btn-secondary-outline">☰</button>
+      <button type="button" id="btn-toggle-sidebar" class="btn-secondary" title="Mostrar/ocultar menú">☰</button>
       <span class="badge-rol">MEDIADOR ÚNICO</span>
-      <strong id="topbar-titulo-vista">Mercancía</strong>
+      <strong id="titulo-vista-actual">Mercancía</strong>
     </div>
-    <div class="topbar-status">
-      <span id="estado-conexion-badge" class="semaforo semaforo-verde">En línea</span>
-      <span id="estado-cola-badge" class="muted">Pendientes: 0</span>
-      <button type="button" id="btn-bloquear-app" class="btn-secondary-outline">Bloquear</button>
+    <div class="topbar-right">
+      <span class="badge-online">En línea</span>
+      <span id="contador-pendientes" style="font-size:13px;color:var(--text-muted);">Pendientes: 0</span>
+      <button type="button" id="btn-sync-sheets" class="btn-secondary">Sincronizar</button>
+      <button type="button" id="btn-bloquear-app" class="btn-secondary">Bloquear</button>
     </div>
   </header>
 
   <div class="layout">
-    <aside class="sidebar" id="sidebar-nav">
-      <button type="button" class="nav-btn active" data-vista="vista-mercancia" title="Catálogo de rubros, unidades y fraccionamiento">Mercancía</button>
+    <aside id="sidebar-menu" class="sidebar">
+      <button type="button" class="nav-btn active" data-vista="vista-mercancia">Mercancía</button>
       <button type="button" class="nav-btn" data-vista="vista-proveedores" title="Productores y proveedores asociados">Proveedores</button>
       <button type="button" class="nav-btn" data-vista="vista-compra" title="Registro de compras con peso, precio, foto y GeoUbicación">Compra</button>
       <button type="button" class="nav-btn" data-vista="vista-deposito" title="Inventario disponible por rubro en kg">Depósito</button>
-      <button type="button" class="nav-btn" data-vista="vista-clientes" title="Compradores y puntos de entrega">Cliente</button>
-      <button type="button" class="nav-btn" data-vista="vista-venta" title="Registro de ventas con GeoUbicación y saldo">Venta</button>
-      <button type="button" class="nav-btn" data-vista="vista-balance" title="Resumen de compras, ventas y gastos">Balance y Gastos</button>
-      <button type="button" class="nav-btn" data-vista="vista-mapa" title="Mapa con filtros, detalles y rutas GPS desde mediador">Mapa y Rutas</button>
-      <button type="button" class="nav-btn" data-vista="vista-chat" title="Comunicación operativa privada">Chat Privado</button>
-      <button type="button" class="nav-btn" data-vista="vista-reclamos" title="Quejas, devoluciones y reclamos">Quejas y Reclamos</button>
-      <button type="button" class="nav-btn" data-vista="vista-vehiculos" title="Flota">Vehículos</button>
+      <button type="button" class="nav-btn" data-vista="vista-clientes">Cliente</button>
+      <button type="button" class="nav-btn" data-vista="vista-venta">Venta</button>
+      <button type="button" class="nav-btn" data-vista="vista-balance">Balance y Gastos</button>
+      <button type="button" class="nav-btn" data-vista="vista-mapa">Mapa y Rutas</button>
+      <button type="button" class="nav-btn" data-vista="vista-chat">Chat Privado</button>
+      <button type="button" class="nav-btn" data-vista="vista-reclamos">Quejas y Reclamos</button>
+      <button type="button" class="nav-btn" data-vista="vista-vehiculos">Vehículos</button>
     </aside>
 
-    <main class="main">
+    <main class="main-content">
       <!-- VISTA MERCANCÍA -->
-      <section id="vista-mercancia" class="vista active">
+      <section id="vista-mercancia" class="vista-seccion">
         <div class="card">
-          <div class="card-header-flex">
+          <div class="card-header">
             <div>
-              <h2>Catálogo Estructural de Mercancía</h2>
-              <p class="muted">Configure rubros, unidades de compra, unidades de venta y fraccionamiento por peso.</p>
+              <h2 class="card-title">Catálogo Estructural de Mercancía</h2>
+              <p class="card-subtitle">Configure rubros, unidades de compra, unidades de venta y fraccionamiento por peso.</p>
             </div>
             <button type="button" id="btn-add-rubro" class="btn-primary">+ Nuevo Rubro</button>
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th>PRODUCTO / RUBRO</th>
-                <th>UNIDADES EN COMPRA</th>
-                <th>UNIDADES EN VENTA</th>
-                <th>FRACCIONAMIENTO</th>
-                <th>ACCIÓN</th>
-              </tr>
-            </thead>
-            <tbody id="mercancia-tbody"></tbody>
-          </table>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>PRODUCTO / RUBRO</th>
+                  <th>UNIDADES EN COMPRA</th>
+                  <th>UNIDADES EN VENTA</th>
+                  <th>FRACCIONAMIENTO</th>
+                  <th>ACCIÓN</th>
+                </tr>
+              </thead>
+              <tbody id="mercancia-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
       <!-- VISTA PROVEEDORES -->
-      <section id="vista-proveedores" class="vista">
+      <section id="vista-proveedores" class="vista-seccion" style="display:none;">
         <div class="card">
-          <div class="card-header-flex">
+          <div class="card-header">
             <div>
-              <h2>Registrar Proveedor</h2>
-              <p class="muted">Asociación de productor/proveedor con sus rubros.</p>
-            </div>
-            <button type="button" id="btn-prov-add-rubro" class="btn-secondary-outline">+ Nuevo Rubro</button>
-          </div>
-          <form id="form-proveedor">
-            <div class="grid-form">
-              <div class="field">
-                <label for="prov-nombre">Nombre</label>
-                <input type="text" id="prov-nombre" required />
-              </div>
-              <div class="field">
-                <label for="prov-telefono">Teléfono</label>
-                <input type="text" id="prov-telefono" />
-              </div>
-            </div>
-            <div class="field">
-              <label>Rubros</label>
-              <div id="prov-productos-checklist" class="check-group"></div>
-            </div>
-            <div style="margin-top:12px;">
-              <button type="submit" class="btn-primary">Guardar</button>
-            </div>
-          </form>
-        </div>
-        <div class="card">
-          <h3>Proveedores Registrados</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>PROVEEDOR</th>
-                <th>TELÉFONO</th>
-                <th>RUBROS</th>
-                <th>ACCIÓN</th>
-              </tr>
-            </thead>
-            <tbody id="proveedores-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- VISTA COMPRA -->
-      <section id="vista-compra" class="vista">
-        <div class="card">
-          <div class="card-header-flex">
-            <div>
-              <h2>Registrar Compra</h2>
+              <h2 class="card-title">Proveedores y Productores</h2>
+              <p class="card-subtitle">Directorio de fincas, queseras y proveedores asociados.</p>
             </div>
           </div>
-
-          <form id="form-compra">
-            <div class="grid-form">
-              <div class="field">
-                <label for="cmp-proveedor">Proveedor</label>
-                <select id="cmp-proveedor"></select>
-              </div>
-              <div class="field">
-                <label for="cmp-producto">Producto del Proveedor</label>
-                <div class="inline-plus">
-                  <select id="cmp-producto"></select>
-                  <button type="button" id="btn-cmp-add-rubro" class="btn-secondary-outline">+</button>
-                </div>
-              </div>
-              <div class="field">
-                <label for="cmp-unidad">Tipo de Unidad (Compra)</label>
-                <select id="cmp-unidad"></select>
-              </div>
-              <div class="field">
-                <label for="cmp-cantidad">Cantidad (unidades / paños / cajas)</label>
-                <input type="number" step="any" min="0" id="cmp-cantidad" value="10" />
-              </div>
-              <div class="field">
-                <label for="cmp-kg-unidad">Kg por Paño / Unidad (si aplica)</label>
-                <input type="number" step="any" min="0" id="cmp-kg-unidad" value="2.5" />
-              </div>
-            </div>
-
-            <div class="grid-form">
-              <div class="field">
-                <label for="cmp-precio-unidad">Precio de Compra ($)</label>
-                <input type="number" step="any" min="0" id="cmp-precio-unidad" value="25" />
-              </div>
-              <div class="field">
-                <label for="cmp-ubicacion">GeoUbicación</label>
-                <input type="text" id="cmp-ubicacion" placeholder="Se registra automáticamente al generar compra" readonly />
-              </div>
-              <div class="field">
-                <label for="cmp-time">Time (dd:mm:aaaa: hh:mm)</label>
-                <input type="text" id="cmp-time" readonly />
-              </div>
-              <div class="field">
-                <label for="cmp-foto">Cámara / Carga de Foto (Opcional)</label>
-                <input type="file" id="cmp-foto" accept="image/*" capture="environment" />
-                <img id="cmp-foto-preview" class="thumb-preview" alt="Vista previa de compra" />
-              </div>
-            </div>
-
-            <button type="submit" class="btn-primary btn-block">Guardar Compra</button>
-
-            <div class="summary-row">
-              <div class="summary-box">
-                <div class="label">Total Compra ($)</div>
-                <div id="cmp-total-display" class="val">$625,00</div>
-              </div>
-              <div class="summary-box">
-                <div class="label">Peso Total Calculado (kg)</div>
-                <div id="cmp-peso-display" class="val">25,00 kg</div>
-              </div>
-            </div>
-          </form>
-        </div>
-
-        <div class="card">
-          <h3>Historial</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>TIME / UBICACIÓN</th>
-                <th>PROVEEDOR</th>
-                <th>PRODUCTO / ID</th>
-                <th>UNIDAD / CANTIDAD / KG</th>
-                <th>PRECIO ($) / TOTAL ($)</th>
-                <th>ACCIÓN</th>
-              </tr>
-            </thead>
-            <tbody id="compras-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-      <!-- VISTA DEPÓSITO -->
-      <section id="vista-deposito" class="vista">
-        <div class="card">
-          <h2>Depósito/Inventario</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>RUBRO</th>
-                <th>COMPRADO (KG)</th>
-                <th>VENDIDO (KG)</th>
-                <th>MERMA (KG)</th>
-                <th>DISPONIBLE (KG)</th>
-              </tr>
-            </thead>
-            <tbody id="deposito-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- VISTA CLIENTE -->
-      <section id="vista-clientes" class="vista">
-        <div class="card">
-          <div class="card-header-flex">
-            <div>
-              <h2>Registrar Cliente</h2>
-              <p class="muted">Compradores y puntos de entrega.</p>
-            </div>
-            <button type="button" id="btn-cli-add-rubro" class="btn-secondary-outline">+ Nuevo Rubro</button>
-          </div>
-          <form id="form-cliente">
-            <div class="grid-form">
-              <div class="field">
-                <label for="cli-nombre">Nombre y Apellidos / Comercio</label>
-                <input type="text" id="cli-nombre" required />
-              </div>
-              <div class="field">
-                <label for="cli-cedula">Cédula / RIF</label>
-                <input type="text" id="cli-cedula" />
-              </div>
-              <div class="field">
-                <label for="cli-telefono">Teléfono</label>
-                <input type="text" id="cli-telefono" />
-              </div>
-            </div>
-            <div class="field">
-              <label>Rubros de interés</label>
-              <div id="cli-productos-checklist" class="check-group"></div>
-            </div>
-            <div style="margin-top:12px;">
-              <button type="submit" class="btn-primary">Guardar Cliente</button>
-            </div>
-          </form>
-        </div>
-        <div class="card">
-          <h3>Clientes Registrados</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>CLIENTE</th>
-                <th>CÉDULA / RIF</th>
-                <th>TELÉFONO</th>
-                <th>RUBROS</th>
-                <th>ACCIÓN</th>
-              </tr>
-            </thead>
-            <tbody id="clientes-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- VISTA VENTA -->
-      <section id="vista-venta" class="vista">
-        <div class="card">
-          <div class="card-header-flex">
-            <div>
-              <h2>Registrar Venta</h2>
-            </div>
-          </div>
-          <form id="form-venta">
-            <div class="grid-form">
-              <div class="field">
-                <label for="vta-cliente">Comprador / Cliente</label>
-                <select id="vta-cliente"></select>
-              </div>
-              <div class="field">
-                <label for="vta-producto">Producto</label>
-                <select id="vta-producto"></select>
-              </div>
-              <div class="field">
-                <label for="vta-unidad">Unidad</label>
-                <select id="vta-unidad">
-                  <option value="kg detallados">kg detallados</option>
-                  <option value="Paño">Paño</option>
-                  <option value="Piezas">Piezas</option>
-                  <option value="Cartón">Cartón</option>
-                  <option value="Unidades">Unidades</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="vta-kilos">Kilos / Cantidad</label>
-                <input type="number" step="any" min="0" id="vta-kilos" value="0" />
-              </div>
-              <div class="field">
-                <label for="vta-precio">Precio Venta ($)</label>
-                <input type="number" step="any" min="0" id="vta-precio" value="0" />
-              </div>
-              <div class="field">
-                <label for="vta-abono">Abono Inicial ($)</label>
-                <input type="number" step="any" min="0" id="vta-abono" value="0" />
-              </div>
-              <div class="field">
-                <label for="vta-ubicacion">GeoUbicación</label>
-                <input type="text" id="vta-ubicacion" placeholder="Se registra automáticamente al generar venta" readonly />
-              </div>
-              <div class="field">
-                <input type="text" id="vta-time" readonly />
-              </div>
-            </div>
-            <button type="submit" class="btn-primary">Guardar Venta</button>
-          </form>
-        </div>
-        <div class="card">
-          <h3>Historial de Ventas</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>TIME / UBICACIÓN</th>
-                <th>COMPRADOR</th>
-                <th>PRODUCTO / ID</th>
-                <th>KG / UNIDAD</th>
-                <th>TOTAL ($)</th>
-                <th>RESTA ($)</th>
-                <th>ACCIÓN</th>
-              </tr>
-            </thead>
-            <tbody id="ventas-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- VISTA BALANCE Y GASTOS -->
-      <section id="vista-balance" class="vista">
-        <div class="card">
-          <h2>Balance y Gastos</h2>
-          <div class="summary-row">
-            <div class="summary-box">
-              <div class="label">Total Compras ($)</div>
-              <div id="bal-compras" class="val">$0,00</div>
-            </div>
-            <div class="summary-box">
-              <div class="label">Total Ventas ($)</div>
-              <div id="bal-ventas" class="val">$0,00</div>
-            </div>
-            <div class="summary-box">
-              <div class="label">Total Gastos ($)</div>
-              <div id="bal-gastos" class="val">$0,00</div>
-            </div>
-          </div>
-        </div>
-        <div class="card">
-          <h3>Registrar Gasto</h3>
-          <form id="form-gasto" class="grid-form">
-            <div class="field">
-              <label for="gst-concepto">Concepto</label>
-              <input type="text" id="gst-concepto" required />
-            </div>
-            <div class="field">
-              <label for="gst-monto">Monto ($)</label>
-              <input type="number" step="any" min="0" id="gst-monto" required />
-            </div>
-            <div class="field" style="display:flex;align-items:flex-end;">
-              <button type="submit" class="btn-primary btn-block">Guardar Gasto</button>
-            </div>
-          </form>
-          <table>
-            <thead>
-              <tr>
-                <th>FECHA</th>
-                <th>CONCEPTO</th>
-                <th>MONTO ($)</th>
-              </tr>
-            </thead>
-            <tbody id="gastos-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- VISTA MAPA Y RUTAS -->
-      <section id="vista-mapa" class="vista">
-        <div class="card">
-          <div class="card-header-flex">
-            <div>
-              <h2>Mapa y Rutas Operativas</h2>
-              <p class="muted">Señale puntos o filas para ver datos, abra detalles o trace ruta GPS desde su ubicación.</p>
-            </div>
-            <div class="field" style="min-width:210px;margin:0;">
-              <label for="mapa-filtro-tipo">Capa principal</label>
-              <select id="mapa-filtro-tipo">
-                <option value="todos">Todos (Proveedores, Compradores, Compras, Ventas)</option>
-                <option value="proveedores">Proveedores</option>
-                <option value="compradores">Compradores</option>
-                <option value="compras">Compras registradas</option>
-                <option value="ventas">Ventas registradas</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="map"></div>
-
-          <div class="mapa-filtros-debajo">
-            <div class="grid-form">
-              <div class="field">
-                <label for="mapa-fecha-desde">Desde</label>
-                <input type="date" id="mapa-fecha-desde" />
-              </div>
-              <div class="field">
-                <label for="mapa-fecha-hasta">Hasta</label>
-                <input type="date" id="mapa-fecha-hasta" />
-              </div>
-              <div class="field">
-                <label for="mapa-modo-prov">Proveedores</label>
-                <select id="mapa-modo-prov">
-                  <option value="todos">Todos</option>
-                  <option value="uno">Uno en particular</option>
-                  <option value="algunos">Algunos (selección múltiple)</option>
-                  <option value="ninguno">Ninguno</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="mapa-modo-cli">Compradores</label>
-                <select id="mapa-modo-cli">
-                  <option value="todos">Todos</option>
-                  <option value="uno">Uno en particular</option>
-                  <option value="algunos">Algunos (selección múltiple)</option>
-                  <option value="ninguno">Ninguno</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="grid-form">
-              <div class="field" id="mapa-wrap-prov-uno" style="display:none;">
-                <label for="mapa-prov-uno">Proveedor en particular</label>
-                <select id="mapa-prov-uno"></select>
-              </div>
-              <div class="field" id="mapa-wrap-prov-algunos" style="display:none;">
-                <label for="mapa-prov-algunos">Algunos proveedores (Ctrl/Cmd para varios)</label>
-                <select id="mapa-prov-algunos" multiple></select>
-              </div>
-              <div class="field" id="mapa-wrap-cli-uno" style="display:none;">
-                <label for="mapa-cli-uno">Comprador en particular</label>
-                <select id="mapa-cli-uno"></select>
-              </div>
-              <div class="field" id="mapa-wrap-cli-algunos" style="display:none;">
-                <label for="mapa-cli-algunos">Algunos compradores (Ctrl/Cmd para varios)</label>
-                <select id="mapa-cli-algunos" multiple></select>
-              </div>
-            </div>
-
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-              <button type="button" id="btn-mapa-aplicar" class="btn-primary">Aplicar Filtros</button>
-              <button type="button" id="btn-mapa-limpiar" class="btn-secondary-outline">Limpiar Filtros</button>
-              <button type="button" id="btn-gps-mediador" class="btn-secondary-outline">Actualizar GPS Mediador</button>
-            </div>
-
-            <div class="ruta-box">
-              <div class="card-header-flex" style="margin-bottom:8px;">
-                <div>
-                  <h3 style="margin:0;">Ruta GPS desde Mediador</h3>
-                  <p id="ruta-mediador-coords" class="muted">Ubicación mediador: por actualizar</p>
-                </div>
-                <span id="ruta-estimacion-badge" class="time-pill">Distancia: — · Tiempo: —</span>
-              </div>
-              <p id="ruta-destino-info" class="muted">Seleccione un destino o pulse "Ruta GPS" en cualquier compra, venta, proveedor o comprador.</p>
-            </div>
-
-            <h3 style="margin:14px 0 8px 0;">Compras / Ventas / Actividades por ID en Mapa</h3>
+          <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>ID</th>
-                  <th>TIPO / FECHA</th>
-                  <th>PROVEEDOR / COMPRADOR</th>
-                  <th>RUBRO / KG</th>
-                  <th>TOTAL ($)</th>
-                  <th>ACCIÓN</th>
+                  <th>NOMBRE / RAZÓN SOCIAL</th>
+                  <th>TELÉFONO</th>
+                  <th>UBICACIÓN</th>
+                </tr>
+              </thead>
+              <tbody id="proveedores-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA COMPRA -->
+      <section id="vista-compra" class="vista-seccion" style="display:none;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Registro de Compras</h2>
+              <p class="card-subtitle">Historial de ingresos por rubro, unidad, peso y monto.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>FECHA</th>
+                  <th>RUBRO</th>
+                  <th>PROVEEDOR</th>
+                  <th>PESO / CANTIDAD</th>
+                  <th>TOTAL</th>
+                </tr>
+              </thead>
+              <tbody id="compras-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA DEPÓSITO -->
+      <section id="vista-deposito" class="vista-seccion" style="display:none;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Depósito e Inventario</h2>
+              <p class="card-subtitle">Existencias disponibles por rubro y unidad.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>RUBRO</th>
+                  <th>EXISTENCIA</th>
+                  <th>UNIDAD</th>
+                  <th>ESTADO</th>
+                </tr>
+              </thead>
+              <tbody id="deposito-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA CLIENTES -->
+      <section id="vista-clientes" class="vista-seccion" style="display:none;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Clientes</h2>
+              <p class="card-subtitle">Cartera de clientes mayoristas y detallistas.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>CLIENTE</th>
+                  <th>TELÉFONO</th>
+                  <th>ZONA</th>
+                </tr>
+              </thead>
+              <tbody id="clientes-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA VENTA -->
+      <section id="vista-venta" class="vista-seccion" style="display:none;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Ventas</h2>
+              <p class="card-subtitle">Registro de despachos y ventas realizadas.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>FECHA</th>
+                  <th>CLIENTE</th>
+                  <th>RUBRO</th>
+                  <th>CANTIDAD</th>
+                  <th>TOTAL</th>
+                </tr>
+              </thead>
+              <tbody id="ventas-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA BALANCE Y GASTOS -->
+      <section id="vista-balance" class="vista-seccion" style="display:none;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Balance y Gastos</h2>
+              <p class="card-subtitle">Control de gastos operativos y movimientos financieros.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>FECHA</th>
+                  <th>CONCEPTO</th>
+                  <th>CATEGORÍA</th>
+                  <th>MONTO</th>
+                </tr>
+              </thead>
+              <tbody id="gastos-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA MAPA Y RUTAS -->
+      <section id="vista-mapa" class="vista-seccion" style="display:none;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Mapa y Rutas</h2>
+              <p class="card-subtitle">Geolocalización de compras, entregas y rutas activas.</p>
+            </div>
+          </div>
+          <div id="mapa-operativo"></div>
+          <div class="table-wrap" style="margin-top:16px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>PUNTO / RUTA</th>
+                  <th>LATITUD</th>
+                  <th>LONGITUD</th>
+                  <th>DETALLE</th>
                 </tr>
               </thead>
               <tbody id="mapa-compras-tbody"></tbody>
@@ -906,136 +534,96 @@
       </section>
 
       <!-- VISTA CHAT PRIVADO -->
-      <section id="vista-chat" class="vista">
+      <section id="vista-chat" class="vista-seccion" style="display:none;">
         <div class="card">
-          <h2>Chat Privado</h2>
-          <div id="chat-messages" class="chat-box"></div>
-          <form id="form-chat" style="display:flex;gap:8px;">
-            <input type="text" id="chat-input" placeholder="Escribe un mensaje..." style="flex:1;padding:10px;border:1px solid #d1d5db;border-radius:8px;" />
-            <button type="submit" class="btn-primary">Enviar</button>
-          </form>
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Chat Privado</h2>
+              <p class="card-subtitle">Mensajería interna del equipo operativo.</p>
+            </div>
+          </div>
+          <div id="chat-mensajes-lista"></div>
         </div>
       </section>
 
       <!-- VISTA QUEJAS Y RECLAMOS -->
-      <section id="vista-reclamos" class="vista">
+      <section id="vista-reclamos" class="vista-seccion" style="display:none;">
         <div class="card">
-          <h2>Quejas y Reclamos</h2>
-          <form id="form-reclamo" class="grid-form">
-            <div class="field">
-              <label for="rec-cliente">Cliente</label>
-              <select id="rec-cliente"></select>
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Quejas y Reclamos</h2>
+              <p class="card-subtitle">Seguimiento de incidencias y novedades.</p>
             </div>
-            <div class="field">
-              <label for="rec-motivo">Motivo</label>
-              <input type="text" id="rec-motivo" required />
-            </div>
-            <div class="field">
-              <label for="rec-monto">Monto ($)</label>
-              <input type="number" step="any" min="0" id="rec-monto" value="0" />
-            </div>
-            <div class="field" style="display:flex;align-items:flex-end;">
-              <button type="submit" class="btn-primary btn-block">Registrar Reclamo</button>
-            </div>
-          </form>
-          <table>
-            <thead>
-              <tr>
-                <th>FECHA</th>
-                <th>CLIENTE</th>
-                <th>MOTIVO</th>
-                <th>MONTO ($)</th>
-                <th>ESTADO</th>
-              </tr>
-            </thead>
-            <tbody id="reclamos-tbody"></tbody>
-          </table>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>FECHA</th>
+                  <th>ORIGEN</th>
+                  <th>DESCRIPCIÓN</th>
+                  <th>ESTADO</th>
+                </tr>
+              </thead>
+              <tbody id="reclamos-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
-      <!-- VISTA VEHÍCULOS  -->
-      <section id="vista-vehiculos" class="vista">
+      <!-- VISTA VEHÍCULOS -->
+      <section id="vista-vehiculos" class="vista-seccion" style="display:none;">
         <div class="card">
-          <h2>Vehículos</h2>
-          <form id="form-vehiculo" class="grid-form">
-            <div class="field">
-              <label for="veh-placa">Placa</label>
-              <input type="text" id="veh-placa" required />
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Vehículos</h2>
+              <p class="card-subtitle">Flota asignada a transporte y distribución.</p>
             </div>
-            <div class="field">
-              <label for="veh-modelo">Modelo</label>
-              <input type="text" id="veh-modelo" />
-            </div>
-            <div class="field" style="display:flex;align-items:flex-end;">
-              <button type="submit" class="btn-primary btn-block">Guardar Vehículo</button>
-            </div>
-          </form>
-          <table>
-            <thead>
-              <tr>
-                <th>PLACA</th>
-                <th>MODELO</th>
-                <th>ESTADO</th>
-              </tr>
-            </thead>
-            <tbody id="vehiculos-tbody"></tbody>
-          </table>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>PLACA</th>
+                  <th>UNIDAD / MODELO</th>
+                  <th>CAPACIDAD</th>
+                  <th>ESTADO</th>
+                </tr>
+              </thead>
+              <tbody id="vehiculos-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
     </main>
   </div>
 
-  <!-- VENTANA MODAL DE DETALLE -->
-  <div id="modal-detalle-actividad" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-card">
-      <div class="card-header-flex">
-        <div>
-          <h3 id="modal-detalle-titulo">Detalle</h3>
-          <p id="modal-detalle-subtitulo" class="muted"></p>
-        </div>
-        <button type="button" id="btn-cerrar-detalle" class="btn-secondary-outline">Cerrar</button>
-      </div>
-      <div id="modal-detalle-cuerpo" style="font-size:14px;line-height:1.55;"></div>
-      <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
-        <button type="button" id="btn-modal-trazar-ruta" class="btn-primary">Trazar Ruta GPS desde Mediador</button>
-      </div>
-    </div>
-  </div>
-<!-- MODAL PARA CREAR / EDITAR RUBRO -->
+  <!-- MODAL NUEVO RUBRO -->
   <div id="modal-rubro" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-card">
-      <div class="card-header-flex">
-        <div>
-          <h3 id="modal-rubro-titulo">Nuevo Rubro</h3>
-          <p class="muted">Escriba el rubro y los tipos de unidad que decide el productor (ej. Saco, Guacal) o márquelos.</p>
-        </div>
-        <button type="button" id="btn-cerrar-rubro" class="btn-secondary-outline">Cerrar</button>
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Nuevo Rubro</h3>
+        <button type="button" id="btn-cerrar-modal-rubro" class="btn-secondary">✕</button>
       </div>
-      <form id="form-rubro">
-        <div class="field" style="margin-bottom:12px;">
-          <label for="rubro-nombre">Nombre del Rubro</label>
-          <input type="text" id="rubro-nombre" required placeholder="Ej: Queso de Mano o Yuca" />
+      <form id="form-nuevo-rubro">
+        <div class="form-group">
+          <label for="rubro-nombre">Producto / Rubro</label>
+          <input type="text" id="rubro-nombre" name="nombre" placeholder="Ej. Queso Duro" required />
         </div>
-
-        <div class="field" style="margin-bottom:12px;">
-          <label for="rubro-nueva-unidad-compra">Tipo de Unidad en Compra (escrito por el productor, ej. Saco, Guacal)</label>
-          <div class="inline-plus">
-            <input type="text" id="rubro-nueva-unidad-compra" placeholder="Escriba unidad de compra y pulse + Agregar" />
-            <button type="button" id="btn-agregar-unidad-compra" class="btn-secondary-outline">+ Agregar</button>
-          </div>
-          <div id="rubro-checks-compra" class="check-group"></div>
+        <div class="form-group">
+          <label for="rubro-unidades-compra">Unidades en Compra (separadas por coma)</label>
+          <input type="text" id="rubro-unidades-compra" name="unidadesCompra" placeholder="Saco, Guacal, Paño" required />
         </div>
-
-        <div class="field" style="margin-bottom:12px;">
-          <label for="rubro-nueva-unidad-venta">Tipo de Unidad en Venta (escrito, ej. Saco, Guacal, kg detallados)</label>
-          <div class="inline-plus">
-            <input type="text" id="rubro-nueva-unidad-venta" placeholder="Escriba unidad de venta y pulse + Agregar" />
-            <button type="button" id="btn-agregar-unidad-venta" class="btn-secondary-outline">+ Agregar</button>
-          </div>
-          <div id="rubro-checks-venta" class="check-group"></div>
+        <div class="form-group">
+          <label for="rubro-unidades-venta">Unidades en Venta (separadas por coma)</label>
+          <input type="text" id="rubro-unidades-venta" name="unidadesVenta" placeholder="Kg, Paño, Saco" required />
         </div>
-
-        <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <label class="checkbox-row">
+          <input type="checkbox" id="rubro-permite-detallado" name="permiteDetallado" checked />
+          Permite fraccionamiento detallado / por peso
+        </label>
+        <div class="modal-footer">
+          <button type="button" id="btn-cancelar-rubro" class="btn-secondary">Cancelar</button>
           <button type="submit" class="btn-primary">Guardar Rubro</button>
         </div>
       </form>
@@ -1043,80 +631,7 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="datos-y-vistas.js?v=2"></script>
-  <script src="operaciones.js?v=2"></script>
-  <script>
-    (function () {
-      "use strict";
-
-      function activarVista(vistaId) {
-        if (!vistaId) return;
-        const secciones = Array.from(document.querySelectorAll("[id^='vista-']"));
-        if (!secciones.length) return;
-
-        secciones.forEach((sec) => {
-          const esObjetivo = sec.id === vistaId;
-          sec.classList.toggle("active", esObjetivo);
-          sec.classList.toggle("vista-activa", esObjetivo);
-          sec.classList.toggle("hidden", !esObjetivo);
-          sec.classList.toggle("oculto", !esObjetivo);
-          sec.hidden = !esObjetivo;
-          sec.style.display = esObjetivo ? "block" : "none";
-        });
-
-        document.querySelectorAll(".nav-btn[data-vista]").forEach((btn) => {
-          const activo = btn.getAttribute("data-vista") === vistaId;
-          btn.classList.toggle("active", activo);
-          btn.classList.toggle("is-active", activo);
-        });
-      }
-
-      function abrirModalRubro() {
-        const modal =
-          document.getElementById("modal-rubro") ||
-          document.getElementById("modal-nuevo-rubro") ||
-          document.querySelector("[id*='modal'][id*='rubro']") ||
-          document.querySelector("[data-modal*='rubro']");
-
-        if (modal) {
-          modal.hidden = false;
-          modal.classList.remove("hidden", "oculto", "d-none");
-          modal.classList.add("active", "open", "show");
-          modal.style.display = "flex";
-        }
-      }
-
-      document.addEventListener("DOMContentLoaded", function () {
-        const vistaActivaInicial =
-          document.querySelector(".nav-btn.active[data-vista]")?.getAttribute("data-vista") ||
-          document.querySelector("[id^='vista-']:not([style*='display: none'])")?.id ||
-          "vista-mercancia";
-
-        activarVista(vistaActivaInicial);
-
-        document.addEventListener("click", function (event) {
-          const navBtn = event.target.closest(".nav-btn[data-vista]");
-          if (navBtn) {
-            const destino = navBtn.getAttribute("data-vista");
-            if (typeof window.cambiarVista === "function") {
-              window.cambiarVista(destino);
-            } else {
-              activarVista(destino);
-            }
-            return;
-          }
-
-          const btnAddRubro = event.target.closest("#btn-add-rubro");
-          if (btnAddRubro) {
-            if (typeof window.abrirModalRubro === "function") {
-              window.abrirModalRubro();
-            } else {
-              abrirModalRubro();
-            }
-          }
-        });
-      });
-    })();
-  </script>
+  <script src="datos-y-vistas.js?v=3"></script>
+  <script src="operaciones.js?v=3"></script>
 </body>
 </html>
