@@ -21,11 +21,12 @@
     .vista { display: none; }
     .vista.active { display: block; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
-    .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 14px; }
+    .card-header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+    .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 14px; }
     .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; }
     .field input, .field select { width: 100%; padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 8px; }
     .btn-primary { background: var(--accent); color: #111827; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 700; cursor: pointer; }
-    .btn-block { width: 100%; }
+    .btn-danger { background: #fff; color: var(--danger); border: 1px solid #fca5a5; border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
     th { background: #f9fafb; font-size: 11px; text-transform: uppercase; }
@@ -59,7 +60,15 @@
       <!-- VISTA MERCANCÍA -->
       <section id="vista-mercancia" class="vista active">
         <div class="card">
-          <h2>Catálogo Estructural de Mercancía</h2>
+          <div class="card-header-flex">
+            <h2>Catálogo de Mercancía</h2>
+          </div>
+          <form id="form-mercancia" class="grid-form" style="margin-bottom: 20px; border-bottom: 1px solid #ccc; padding-bottom: 20px;">
+            <div class="field"><label>Nombre del Rubro</label><input type="text" id="mrc-nombre" required placeholder="Ej: Queso Duro"></div>
+            <div class="field"><label>Unidades Compra (separadas por coma)</label><input type="text" id="mrc-u-compra" placeholder="Paño, Caja"></div>
+            <div class="field"><label>Unidades Venta (separadas por coma)</label><input type="text" id="mrc-u-venta" placeholder="Kg, Pieza"></div>
+            <div class="field" style="display:flex; align-items:flex-end;"><button type="submit" class="btn-primary">+ Nuevo Rubro</button></div>
+          </form>
           <table>
             <thead><tr><th>PRODUCTO / RUBRO</th><th>UNIDADES COMPRA</th><th>UNIDADES VENTA</th></tr></thead>
             <tbody id="mercancia-tbody"></tbody>
@@ -70,10 +79,31 @@
       <!-- VISTA PROVEEDORES -->
       <section id="vista-proveedores" class="vista">
         <div class="card">
-          <h2>Proveedores Registrados</h2>
+          <div class="card-header-flex"><h2>Registrar Proveedor</h2></div>
+          <form id="form-proveedor" class="grid-form" style="margin-bottom: 20px; border-bottom: 1px solid #ccc; padding-bottom: 20px;">
+            <div class="field"><label>Nombre / Tienda</label><input type="text" id="prov-nombre" required></div>
+            <div class="field"><label>Teléfono</label><input type="text" id="prov-telefono" required></div>
+            <div class="field" style="display:flex; align-items:flex-end;"><button type="submit" class="btn-primary">+ Guardar Proveedor</button></div>
+          </form>
           <table>
-            <thead><tr><th>PROVEEDOR</th><th>TELÉFONO</th><th>ACCIÓN</th></tr></thead>
+            <thead><tr><th>PROVEEDOR</th><th>TELÉFONO</th><th>ROL</th></tr></thead>
             <tbody id="proveedores-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VISTA CLIENTES -->
+      <section id="vista-clientes" class="vista">
+        <div class="card">
+          <div class="card-header-flex"><h2>Registrar Cliente</h2></div>
+          <form id="form-cliente" class="grid-form" style="margin-bottom: 20px; border-bottom: 1px solid #ccc; padding-bottom: 20px;">
+            <div class="field"><label>Nombre Completo</label><input type="text" id="cli-nombre" required></div>
+            <div class="field"><label>Teléfono</label><input type="text" id="cli-telefono" required></div>
+            <div class="field" style="display:flex; align-items:flex-end;"><button type="submit" class="btn-primary">+ Guardar Cliente</button></div>
+          </form>
+          <table>
+            <thead><tr><th>CLIENTE</th><th>TELÉFONO</th><th>ROL</th></tr></thead>
+            <tbody id="clientes-tbody"></tbody>
           </table>
         </div>
       </section>
@@ -106,17 +136,6 @@
           <table>
             <thead><tr><th>RUBRO</th><th>COMPRADO</th><th>VENDIDO</th><th>DISPONIBLE</th></tr></thead>
             <tbody id="deposito-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- VISTA CLIENTES -->
-      <section id="vista-clientes" class="vista">
-        <div class="card">
-          <h2>Clientes Registrados</h2>
-          <table>
-            <thead><tr><th>CLIENTE</th><th>TELÉFONO</th><th>ACCIÓN</th></tr></thead>
-            <tbody id="clientes-tbody"></tbody>
           </table>
         </div>
       </section>
@@ -159,7 +178,6 @@
     </main>
   </div>
 
-  <!-- Aquí cargamos SOLO el app.js -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>
 </body>
