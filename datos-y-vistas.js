@@ -1886,31 +1886,155 @@
     const datos = await respuesta.json();
     return global.aplicarEstadoDesdeSheets(datos);
   };
-function pintarMercanciaEnTabla() {
+
+function obtenerCatalogoActivoMercancia() {
+    const fuentes = [state.mercancia, state.inventario, state.catalogoMercancia];
+    for (let i = 0; i < fuentes.length; i++) {
+      if (Array.isArray(fuentes[i]) && fuentes[i].length > 0) {
+        return fuentes[i];
+      }
+    }
+    return [];
+  }
+
+  function sincronizarCatalogoEnEstado(nuevaLista) {
+    const lista = Array.isArray(nuevaLista) ? nuevaLista : [];
+    state.mercancia = lista;
+    state.inventario = lista;
+    state.catalogoMercancia = lista;
+    saveState();
+  }
+
+  function ejecutarEdicionRubro(id, nombreFallback, itemFallback) {
+    if (typeof global.editarRubroMercancia === "function") {
+      global.editarRubroMercancia(id);
+      return;
+    }
+    if (typeof global.abrirModalNuevoRubro === "function") {
+      global.abrirModalNuevoRubro({ id, nombre: nombreFallback, item: itemFallback });
+      return;
+    }
+    const actual = obtenerCatalogoActivoMercancia().find(
+      (x, i) => String(x?.id || `mrc-${i + 1}`) === String(id)
+    );
+    const nombreActual = String(actual?.nombre || actual?.producto || actual?.rubro || nombreFallback || "").trim();
+    const nuevoNombre = global.prompt ? global.prompt("Editar nombre del rubro:", nombreActual) : null;
+    if (!nuevoNombre || !String(nuevoNombre).trim()) return;
+
+    const limpio = normalizarProducto(nuevoNombre);
+    const actualizada = obtenerCatalogoActivoMercancia().map((x, i) => {
+      const xId = String(x?.id || `mrc-${i + 1}`);
+      if (xId !== String(id)) return x;
+      return {
+        ...x,
+        id: xId,
+        nombre: limpio,
+        actualizadoEn: hoyISO()
+      };
+    });
+
+    sincronizarCatalogoEnEstado(actualizada);
+    pintarMercanciaEnTabla();
+    if (typeof global.enviarASheetsSeguro === "function") {
+      global.enviarASheetsSeguro({ action: "actualizarRubro", id, nombre: limpio });
+    }
+  }
+
+  async function ejecutarEliminacionRubro(id, nombre) {
+    if (global.confirm && !global.confirm(`¿Eliminar el rubro "${nombre}"?`)) return;
+
+    const claveId = String(id || "").trim();
+    const claveNombre = String(nombre || "").trim().toLowerCase();
+
+    const filtrada = obtenerCatalogoActivoMercancia().filter((x, i) => {
+      const xId = String(x?.id || `mrc-${i + 1}`).trim();
+      const xNombre = String(x?.nombre || x?.producto || x?.rubro || "").trim().toLowerCase();
+      return !(xId === claveId || (claveNombre && xNombre === claveNombre && !x?.id));
+    });
+
+    sincronizarCatalogoEnEstado(filtrada);
+    pintarMercanciaEnTabla();
+
+    if (typeof global.enviarASheetsSeguro === "function") {
+      try {
+        await global.enviarASheetsSeguro({ action: "eliminarRubro", id: claveId, nombre });
+      } catch (err) {
+        console.warn("[La Quesera] Error al sincronizar eliminación en Sheets:", err);
+      }
+    }
+  }
+
+  function asegurarContenedorChipsMercancia(tbody) {
+    const tabla = tbody.closest("table");
+    if (!tabla || !tabla.parentElement) return null;
+
+    let contenedor = document.getElementById("mercancia-chips-rubros");
+    if (!contenedor) {
+      contenedor = document.createElement("div");
+      contenedor.id = "mercancia-chips-rubros";
+      contenedor.style.cssText =
+        "display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px 0;padding:10px;border:1px solid #e5e7eb;border-radius:10px;background:#fafafa;";
+      tabla.parentElement.insertBefore(contenedor, tabla);
+    }
+    return contenedor;
+  }
+
+  function pintarMercanciaEnTabla() {
     const tbody = document.getElementById("mercancia-tbody");
     if (!tbody) return;
 
-    const lista =
-      Array.isArray(state.mercancia) && state.mercancia.length > 0
-        ? state.mercancia
-        : Array.isArray(state.inventario)
-          ? state.inventario
-          : [];
+    const lista = obtenerCatalogoActivoMercancia();
+    const chipsBox = asegurarContenedorChipsMercancia(tbody);
+
+    if (chipsBox) {
+      chipsBox.innerHTML = lista
+        .map((item, idx) => {
+          const id = String(item?.id || `mrc-${idx + 1}`);
+          const nombre = String(item?.nombre || item?.producto || item?.rubro || "").trim() || "Producto";
+          return `
+            <div class="mrc-rubro-chip" data-id="${id}" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #d1d5db;border-radius:999px;background:#ffffff;font-size:13px;">
+              <span class="mrc-rubro-chip-nombre">${nombre}</span>
+              <button type="button" class="mrc-chip-editar" data-id="${id}" title="Editar rubro" aria-label="Editar ${nombre}" style="border:none;background:transparent;cursor:pointer;padding:0 2px;line-height:1;">✎</button>
+              <button type="button" class="mrc-chip-borrar" data-id="${id}" title="Eliminar rubro" aria-label="Eliminar ${nombre}" style="border:none;background:transparent;cursor:pointer;padding:0 2px;line-height:1;color:#b91c1c;">✕</button>
+              <span class="mrc-id-oculto" data-id="${id}" style="display:none;">${id}</span>
+            </div>
+          `;
+        })
+        .join("");
+
+      chipsBox.querySelectorAll(".mrc-chip-editar").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-id");
+          const chip = btn.closest(".mrc-rubro-chip");
+          const nombre = chip?.querySelector(".mrc-rubro-chip-nombre")?.textContent?.trim() || "";
+          ejecutarEdicionRubro(id, nombre);
+        });
+      });
+
+      chipsBox.querySelectorAll(".mrc-chip-borrar").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-id");
+          const chip = btn.closest(".mrc-rubro-chip");
+          const nombre = chip?.querySelector(".mrc-rubro-chip-nombre")?.textContent?.trim() || "";
+          ejecutarEliminacionRubro(id, nombre);
+        });
+      });
+    }
 
     tbody.innerHTML = lista
       .map((item, idx) => {
-        const nombre = String(item.nombre || item.producto || item.rubro || "").trim();
-        const uCompra = Array.isArray(item.unidadesCompra)
+        const nombre = String(item?.nombre || item?.producto || item?.rubro || "").trim();
+        const uCompra = Array.isArray(item?.unidadesCompra)
           ? item.unidadesCompra.join(", ")
-          : String(item.unidadesCompra || "");
-        const uVenta = Array.isArray(item.unidadesVenta)
+          : String(item?.unidadesCompra || "");
+        const uVenta = Array.isArray(item?.unidadesVenta)
           ? item.unidadesVenta.join(", ")
-          : String(item.unidadesVenta || "");
+          : String(item?.unidadesVenta || "");
         const fracc =
-          item.permiteDetallado === true || String(item.permiteDetallado).toLowerCase() === "true"
+          item?.permiteDetallado === true || String(item?.permiteDetallado).toLowerCase() === "true"
             ? "Detallado / Peso"
             : "Unidad Cerrada";
-        const id = String(item.id || `mrc-${idx + 1}`);
+        const id = String(item?.id || `mrc-${idx + 1}`);
 
         return `
           <tr data-id="${id}">
@@ -1919,14 +2043,34 @@ function pintarMercanciaEnTabla() {
             <td>${uVenta}</td>
             <td>${fracc}</td>
             <td>
-              <button type="button" class="check-pill-accion" data-id="${id}">Editar</button>
-              <button type="button" class="check-pill-accion check-pill-borrar" data-id="${id}">Borrar</button>
-              <span class="mrc-id-oculto" data-id="${id}" style="display:none;">${id}</span>
+              <div style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;">
+                <button type="button" class="check-pill-accion btn-editar-fila" data-id="${id}">Editar</button>
+                <button type="button" class="check-pill-accion check-pill-borrar btn-eliminar-fila" data-id="${id}">Eliminar</button>
+                <span class="mrc-id-oculto" data-id="${id}" style="display:none;">${id}</span>
+              </div>
             </td>
           </tr>
         `;
       })
       .join("");
+
+    tbody.querySelectorAll(".btn-editar-fila").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const fila = btn.closest("tr");
+        const nombre = fila?.querySelector("td strong")?.textContent?.trim() || "";
+        ejecutarEdicionRubro(id, nombre);
+      });
+    });
+
+    tbody.querySelectorAll(".btn-eliminar-fila").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const fila = btn.closest("tr");
+        const nombre = fila?.querySelector("td strong")?.textContent?.trim() || "";
+        ejecutarEliminacionRubro(id, nombre);
+      });
+    });
   }
 
   if (typeof global.renderInventario !== "function") {
