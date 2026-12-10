@@ -1041,7 +1041,82 @@
       </form>
     </div>
   </div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="datos-y-vistas.js?v=2"></script>
+  <script src="operaciones.js?v=2"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      function activarVista(vistaId) {
+        if (!vistaId) return;
+        const secciones = Array.from(document.querySelectorAll("[id^='vista-']"));
+        if (!secciones.length) return;
+
+        secciones.forEach((sec) => {
+          const esObjetivo = sec.id === vistaId;
+          sec.classList.toggle("active", esObjetivo);
+          sec.classList.toggle("vista-activa", esObjetivo);
+          sec.classList.toggle("hidden", !esObjetivo);
+          sec.classList.toggle("oculto", !esObjetivo);
+          sec.hidden = !esObjetivo;
+          sec.style.display = esObjetivo ? "block" : "none";
+        });
+
+        document.querySelectorAll(".nav-btn[data-vista]").forEach((btn) => {
+          const activo = btn.getAttribute("data-vista") === vistaId;
+          btn.classList.toggle("active", activo);
+          btn.classList.toggle("is-active", activo);
+        });
+      }
+
+      function abrirModalRubro() {
+        const modal =
+          document.getElementById("modal-rubro") ||
+          document.getElementById("modal-nuevo-rubro") ||
+          document.querySelector("[id*='modal'][id*='rubro']") ||
+          document.querySelector("[data-modal*='rubro']");
+
+        if (modal) {
+          modal.hidden = false;
+          modal.classList.remove("hidden", "oculto", "d-none");
+          modal.classList.add("active", "open", "show");
+          modal.style.display = "flex";
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", function () {
+        const vistaActivaInicial =
+          document.querySelector(".nav-btn.active[data-vista]")?.getAttribute("data-vista") ||
+          document.querySelector("[id^='vista-']:not([style*='display: none'])")?.id ||
+          "vista-mercancia";
+
+        activarVista(vistaActivaInicial);
+
+        document.addEventListener("click", function (event) {
+          const navBtn = event.target.closest(".nav-btn[data-vista]");
+          if (navBtn) {
+            const destino = navBtn.getAttribute("data-vista");
+            if (typeof window.cambiarVista === "function") {
+              window.cambiarVista(destino);
+            } else {
+              activarVista(destino);
+            }
+            return;
+          }
+
+          const btnAddRubro = event.target.closest("#btn-add-rubro");
+          if (btnAddRubro) {
+            if (typeof window.abrirModalRubro === "function") {
+              window.abrirModalRubro();
+            } else {
+              abrirModalRubro();
+            }
+          }
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
