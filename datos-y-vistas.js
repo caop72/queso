@@ -1541,6 +1541,9 @@
     return state;
   };
 
+const SHEETS_ENDPOINT_POR_DEFECTO =
+    "https://script.google.com/macros/s/AKfycbxjVyma7PX1WTBxufZ2b1k4Lia2bKkOQpR4z2tkpESXSWp9AbL-_qBg689uJLSdZ0Oz/exec";
+
   /**
    * Consulta el backend configurado (Google Apps Script / proxy) y sincroniza todas las hojas.
    * Si se pasa un payload directo, lo aplica sin requerir red.
@@ -1554,7 +1557,7 @@
       global.CONFIG?.SHEETS_API_URL ||
       global.CONFIG?.API_URL ||
       global.CONFIG?.WEB_APP_URL ||
-      "";
+      SHEETS_ENDPOINT_POR_DEFECTO;
 
     if (!endpoint) {
       renderVistasOperativas();
@@ -1572,6 +1575,7 @@
     const datos = await respuesta.json();
     return global.aplicarEstadoDesdeSheets(datos);
   };
+
   function pintarMercanciaEnTabla() {
     const tbody = document.getElementById("mercancia-tbody");
     if (!tbody) return;
@@ -1604,14 +1608,17 @@
             <td>${uCompra}</td>
             <td>${uVenta}</td>
             <td>${fracc}</td>
-            <td>${id}</td>            <td>
+            <td>${id}</td>
+            <td>
               <button type="button" class="check-pill-accion" data-id="${id}">Editar</button>
               <button type="button" class="check-pill-accion check-pill-borrar" data-id="${id}">Borrar</button>
-            </td>          </tr>
+            </td>
+          </tr>
         `;
       })
       .join("");
   }
+
   if (typeof global.renderInventario !== "function") {
     global.renderInventario = pintarMercanciaEnTabla;
   }
