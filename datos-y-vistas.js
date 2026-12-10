@@ -1,7 +1,7 @@
 /* ============================================================================
  * LA QUESERA - datos-y-vistas.js
  * Integración central con Google Sheets, normalización de datos,
- * cruce seguro entre hojas y renderizado de vistas operativas.
+ * cruce seguro entre hojas y renderizado directo hacia los <tbody> del DOM.
  * ========================================================================== */
 
 (function (global) {
@@ -21,7 +21,6 @@
           let s = String(valor).trim();
           if (!s) return null;
 
-          // Limpia símbolos de moneda y espacios
           s = s.replace(/[^\d.,-]/g, "").trim();
           if (!s || s === "-" || s === "," || s === ".") return null;
 
@@ -29,14 +28,12 @@
           const tienePunto = s.includes(".");
 
           if (tieneComa && tienePunto) {
-            // Determina cuál separador actúa como decimal según su última aparición
             if (s.lastIndexOf(",") > s.lastIndexOf(".")) {
               s = s.replace(/\./g, "").replace(",", ".");
             } else {
               s = s.replace(/,/g, "");
             }
           } else if (tieneComa) {
-            // Si hay una sola coma o varias, la coma decimal pasa a punto
             const partes = s.split(",");
             if (partes.length === 2 && partes[1].length <= 6) {
               s = `${partes[0].replace(/\./g, "")}.${partes[1]}`;
@@ -44,7 +41,6 @@
               s = s.replace(/,/g, "");
             }
           } else if (tienePunto) {
-            // Si tiene múltiples puntos tipo miles (ej. 1.250.000), los quita
             const puntos = s.match(/\./g) || [];
             if (puntos.length > 1) {
               s = s.replace(/\./g, "");
@@ -76,6 +72,33 @@
     return new Date().toISOString().replace("T", " ").slice(0, 19);
   };
 
+  function escaparHtml(texto) {
+    return String(texto ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatearNumero(valor, decimales = 2) {
+    const n = Number(valor);
+    if (!Number.isFinite(n)) return "0";
+    return n.toLocaleString("es-VE", {
+      minimumFractionDigits: Number.isInteger(n) ? 0 : decimales,
+      maximumFractionDigits: decimales
+    });
+  }
+
+  function formatearUsd(valor) {
+    const n = Number(valor);
+    const seguro = Number.isFinite(n) ? n : 0;
+    return `$${seguro.toLocaleString("es-VE", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    })}`;
+  }
+
   function parsearListaOJson(valor) {
     if (Array.isArray(valor)) {
       return valor.map((item) => String(item).trim()).filter(Boolean);
@@ -96,7 +119,7 @@
             .filter(Boolean);
         }
       } catch (_) {
-        // Continúa con separación por delimitadores si no es JSON válido
+        // Continúa con separación por delimitadores
       }
     }
 
@@ -164,11 +187,294 @@
           try {
             global.localStorage?.setItem("LA_QUESERA_APP_STATE_V1", JSON.stringify(global.AppState));
           } catch (_) {
-            // Ignora errores de cuota o almacenamiento restringido
+            // Ignora errores de almacenamiento
           }
         };
 
-  function invocarRender(nombreFn) {
+  // --------------------------------------------------------------------------
+  // 3. RENDERIZADO DIRECTO HACIA LOS <tbody> DE CADA VISTA
+  // --------------------------------------------------------------------------
+  function pintarTbody(tbodyId, htmlFilas) {
+    const tbody = document.getElementById(tbodyId);
+    if (!tbody) return false;
+    tbody.innerHTML = htmlFilas;
+    return true;
+  }
+
+  function renderMercanciaDOM() {
+    const filas = (state.inventario || [])
+      .map((item) => {
+        const uCompra = Array.isArray(item.unidadesCompra)
+          ? item.unidadesCompra.join(", ")
+          : String(item.unidadesCompra || "");
+        const uVenta = Array.isArray(item.unidadesVenta)
+          ? item.unidadesVenta.join(", ")
+          : String(item.unidadesVenta || "");
+        const fracc = item.permiteDetallado ? "Detallado / Peso" : "Entero";
+        return `
+          <tr>
+            <td><strong>${escaparHtml(item.nombre || "Producto")}</strong></td>
+            <td>${escaparHtml(uCompra || "—")}</td>
+            <td>${escaparHtml(uVenta || "—")}</td>
+            <td>${escaparHtml(fracc)}</td>
+            <td>${escaparHtml(item.id || "")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("mercancia-tbody", filas);
+  }
+
+  function renderProveedoresDOM() {
+    const filas = (state.proveedores || [])
+      .map((p) => {
+        const prods = Array.isArray(p.productos) ? p.productos.join(", ") : String(p.productos || "");
+        const coords =
+          p.lat !== null && p.lat !== undefined && p.lng !== null && p.lng !== undefined
+            ? `${p.lat}, ${p.lng}`
+            : "—";
+        return `
+          <tr>
+            <td><strong>${escaparHtml(p.nombreTienda || "Proveedor")}</strong></td>
+            <td>${escaparHtml(p.telefono || "—")}</td>
+            <td>${escaparHtml(prods || "—")}</td>
+            <td>${escaparHtml(coords)}</td>
+            <td>${escaparHtml(p.id || "")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("proveedores-tbody", filas);
+  }
+
+  function renderComprasDOM() {
+    const filas = (state.compras || [])
+      .map((c) => {
+        return `
+          <tr>
+            <td>${escaparHtml(c.fecha || "")}</td>
+            <td><strong>${escaparHtml(c.proveedorNombre || "Proveedor")}</strong></td>
+            <td>${escaparHtml(c.producto || "")}</td>
+            <td>${escaparHtml(`${formatearNumero(c.cantidad)} ${c.unidad || ""}`.trim())}</td>
+            <td>${escaparHtml(`${formatearNumero(c.kgTotales)} kg`)}</td>
+            <td>${escaparHtml(formatearUsd(c.totalUsd))}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("compras-tbody", filas);
+  }
+
+  function calcularStockDeposito() {
+    const mapa = new Map();
+
+    (state.inventario || []).forEach((item) => {
+      const prod = normalizarProducto(item.nombre);
+      if (!prod) return;
+      mapa.set(prod, { producto: prod, entradoKg: 0, vendidoKg: 0, mermaKg: 0, stockKg: 0 });
+    });
+
+    const asegurar = (prod) => {
+      const nombre = normalizarProducto(prod) || "Queso Duro";
+      if (!mapa.has(nombre)) {
+        mapa.set(nombre, {
+          producto: nombre,
+          entradoKg: 0,
+          vendidoKg: 0,
+          mermaKg: 0,
+          stockKg: 0
+        });
+      }
+      return mapa.get(nombre);
+    };
+
+    (state.compras || []).forEach((c) => {
+      const entry = asegurar(c.producto);
+      entry.entradoKg += Number(c.kgTotales) || 0;
+    });
+
+    (state.ventas || []).forEach((v) => {
+      const entry = asegurar(v.producto);
+      const dev = Number(v.devolucionKg) || 0;
+      entry.vendidoKg += Math.max(0, (Number(v.kilos) || 0) - dev);
+    });
+
+    (state.mermas || []).forEach((m) => {
+      const entry = asegurar(m.variedad || m.producto);
+      entry.mermaKg += Number(m.kg) || 0;
+    });
+
+    const resultado = [];
+    mapa.forEach((val) => {
+      val.stockKg = +(val.entradoKg - val.vendidoKg - val.mermaKg).toFixed(2);
+      resultado.push(val);
+    });
+    return resultado;
+  }
+
+  function renderDepositoDOM() {
+    const stock = calcularStockDeposito();
+    const filas = stock
+      .map((s) => {
+        return `
+          <tr>
+            <td><strong>${escaparHtml(s.producto)}</strong></td>
+            <td>${escaparHtml(`${formatearNumero(s.entradoKg)} kg`)}</td>
+            <td>${escaparHtml(`${formatearNumero(s.vendidoKg)} kg`)}</td>
+            <td>${escaparHtml(`${formatearNumero(s.mermaKg)} kg`)}</td>
+            <td><strong>${escaparHtml(`${formatearNumero(s.stockKg)} kg`)}</strong></td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("deposito-tbody", filas);
+  }
+
+  function renderClientesDOM() {
+    const filas = (state.clientes || [])
+      .map((cli) => {
+        const prods = Array.isArray(cli.productos) ? cli.productos.join(", ") : String(cli.productos || "");
+        return `
+          <tr>
+            <td><strong>${escaparHtml(cli.nombreApellidos || "Cliente")}</strong></td>
+            <td>${escaparHtml(cli.cedula || "—")}</td>
+            <td>${escaparHtml(cli.telefono || "—")}</td>
+            <td>${escaparHtml(cli.ubicacion || "—")}</td>
+            <td>${escaparHtml(prods || "—")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("clientes-tbody", filas);
+  }
+
+  function renderVentasDOM() {
+    const filas = (state.ventas || [])
+      .map((v) => {
+        return `
+          <tr>
+            <td>${escaparHtml(v.fecha || "")}</td>
+            <td><strong>${escaparHtml(v.clienteNombre || "Cliente")}</strong></td>
+            <td>${escaparHtml(v.producto || "")}</td>
+            <td>${escaparHtml(`${formatearNumero(v.kilos)} ${v.unidad || "kg"}`.trim())}</td>
+            <td>${escaparHtml(formatearUsd(v.totalVentaNetoUsd))}</td>
+            <td>${escaparHtml(formatearUsd(v.restaUsd))}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("ventas-tbody", filas);
+  }
+
+  function renderGastosDOM() {
+    const filas = (state.gastos || [])
+      .map((g) => {
+        return `
+          <tr>
+            <td>${escaparHtml(g.fecha || "")}</td>
+            <td><strong>${escaparHtml(g.concepto || "Gasto")}</strong></td>
+            <td>${escaparHtml(g.categoria || "—")}</td>
+            <td>${escaparHtml(formatearUsd(g.montoUsd))}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("gastos-tbody", filas);
+  }
+
+  function renderMapaComprasDOM() {
+    const filas = (state.compras || [])
+      .filter((c) => c.lat !== null && c.lat !== undefined && c.lng !== null && c.lng !== undefined)
+      .map((c) => {
+        return `
+          <tr>
+            <td>${escaparHtml(c.fecha || "")}</td>
+            <td><strong>${escaparHtml(c.proveedorNombre || "Proveedor")}</strong></td>
+            <td>${escaparHtml(c.ubicacion || `${c.lat}, ${c.lng}`)}</td>
+            <td>${escaparHtml(formatearUsd(c.totalUsd))}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("mapa-compras-tbody", filas);
+  }
+
+  function renderReclamosDOM() {
+    const filas = (state.reclamos || [])
+      .map((r) => {
+        return `
+          <tr>
+            <td>${escaparHtml(r.fecha || "")}</td>
+            <td><strong>${escaparHtml(r.clienteNombre || r.tipo || "Reclamo")}</strong></td>
+            <td>${escaparHtml(r.motivo || "")}</td>
+            <td>${escaparHtml(r.estado || "Abierto")}</td>
+            <td>${escaparHtml(`${formatearNumero(r.kilosAfectados)} kg`)}</td>
+            <td>${escaparHtml(formatearUsd(r.montoUsd))}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("reclamos-tbody", filas);
+  }
+
+  function renderVehiculosDOM() {
+    const filas = (state.vehiculos || [])
+      .map((v) => {
+        return `
+          <tr>
+            <td><strong>${escaparHtml(v.marcaModelo || "Vehículo")}</strong></td>
+            <td>${escaparHtml(v.placa || "—")}</td>
+            <td>${escaparHtml(v.aseguradora || "—")}</td>
+            <td>${escaparHtml(v.vencimiento || "—")}</td>
+            <td>${escaparHtml(`${formatearNumero(v.km)} km`)}</td>
+            <td>${escaparHtml(v.mantenimiento || "—")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("vehiculos-tbody", filas);
+  }
+
+  function renderOfertasPedidosDOM() {
+    const filas = (state.ofertasPedidos || [])
+      .map((o) => {
+        return `
+          <tr>
+            <td>${escaparHtml(o.fechaHora || "")}</td>
+            <td>${escaparHtml(o.tipoSolicitud || "Solicitud")}</td>
+            <td><strong>${escaparHtml(o.nombreUsuario || o.idUsuario || "Usuario")}</strong></td>
+            <td>${escaparHtml(o.variedad || "")}</td>
+            <td>${escaparHtml(`${formatearNumero(o.kilosSolicitados)} kg`)}</td>
+            <td>${escaparHtml(formatearUsd(o.precioPropuestoUsd))}</td>
+            <td>${escaparHtml(o.estado || "Pendiente")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("ofertas-pedidos-tbody", filas);
+  }
+
+  function renderLogAuditoriaDOM() {
+    const filas = (state.logAuditoria || [])
+      .map((l) => {
+        const detalleStr =
+          typeof l.detalle === "object" && l.detalle !== null
+            ? JSON.stringify(l.detalle)
+            : String(l.detalle ?? "");
+        return `
+          <tr>
+            <td>${escaparHtml(l.fechaHora || "")}</td>
+            <td>${escaparHtml(l.idUsuario || "")}</td>
+            <td><strong>${escaparHtml(l.evento || "")}</strong></td>
+            <td>${escaparHtml(detalleStr)}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    pintarTbody("log-auditoria-tbody", filas);
+  }
+
+  function invocarRenderGlobal(nombreFn) {
     if (typeof global[nombreFn] === "function") {
       try {
         global[nombreFn]();
@@ -179,24 +485,37 @@
   }
 
   function renderVistasOperativas() {
-    invocarRender("renderInventario");
-    invocarRender("renderDeposito");
-    invocarRender("renderProveedores");
-    invocarRender("renderClientes");
-    invocarRender("renderCompras");
-    invocarRender("renderVentas");
-    invocarRender("renderBalance");
-    invocarRender("renderReclamos");
-    invocarRender("renderOfertasPedidos");
-    invocarRender("renderVehiculos");
-    invocarRender("renderChat");
-    invocarRender("renderLogAuditoria");
-    invocarRender("renderMapa");
-    invocarRender("renderTodo");
+    renderMercanciaDOM();
+    renderProveedoresDOM();
+    renderComprasDOM();
+    renderDepositoDOM();
+    renderClientesDOM();
+    renderVentasDOM();
+    renderGastosDOM();
+    renderMapaComprasDOM();
+    renderReclamosDOM();
+    renderVehiculosDOM();
+    renderOfertasPedidosDOM();
+    renderLogAuditoriaDOM();
+
+    invocarRenderGlobal("renderInventario");
+    invocarRenderGlobal("renderDeposito");
+    invocarRenderGlobal("renderProveedores");
+    invocarRenderGlobal("renderClientes");
+    invocarRenderGlobal("renderCompras");
+    invocarRenderGlobal("renderVentas");
+    invocarRenderGlobal("renderBalance");
+    invocarRenderGlobal("renderReclamos");
+    invocarRenderGlobal("renderOfertasPedidos");
+    invocarRenderGlobal("renderVehiculos");
+    invocarRenderGlobal("renderChat");
+    invocarRenderGlobal("renderLogAuditoria");
+    invocarRenderGlobal("renderMapa");
+    invocarRenderGlobal("renderTodo");
   }
 
   // --------------------------------------------------------------------------
-  // 3. CARGADORES POR HOJA DE GOOGLE SHEETS
+  // 4. CARGADORES POR HOJA DE GOOGLE SHEETS
   // --------------------------------------------------------------------------
 
   /**
@@ -206,8 +525,8 @@
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasUsuarios) || filasUsuarios.length === 0) {
       if (!silenciar) {
-        invocarRender("renderClientes");
-        invocarRender("renderProveedores");
+        renderClientesDOM();
+        renderProveedoresDOM();
       }
       return;
     }
@@ -239,21 +558,20 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderClientes");
-      invocarRender("renderProveedores");
+      renderClientesDOM();
+      renderProveedoresDOM();
     }
   };
 
   /**
    * Hoja: MERCANCÍA
-   * Columnas: id,nombre,unidadesCompra,unidadesVenta,permiteDetallado,actualizado_en
    */
   global.cargarHojaMercancia = function cargarHojaMercancia(filasMercancia, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasMercancia) || filasMercancia.length === 0) {
       if (!silenciar) {
-        invocarRender("renderInventario");
-        invocarRender("renderDeposito");
+        renderMercanciaDOM();
+        renderDepositoDOM();
       }
       return;
     }
@@ -268,7 +586,6 @@
       const unidadesCompraRaw = parsearListaOJson(row.unidadesCompra);
       const unidadesVentaRaw = parsearListaOJson(row.unidadesVenta);
 
-      // Aplica regla de negocio: bloquea "Unidad" si no se solicita explícitamente por regla especial
       const unidadesCompra = unidadesCompraRaw.filter((u) => !esUnidadBloqueada(u));
       const unidadesVenta = unidadesVentaRaw.filter((u) => !esUnidadBloqueada(u));
 
@@ -295,21 +612,20 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderInventario");
-      invocarRender("renderDeposito");
+      renderMercanciaDOM();
+      renderDepositoDOM();
     }
   };
 
   /**
    * Hoja: PROVEEDORES
-   * Columnas: id,nombreTienda,telefono,productos,lat,lng,registrado_en
    */
   global.cargarHojaProveedores = function cargarHojaProveedores(filasProveedores, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasProveedores) || filasProveedores.length === 0) {
       if (!silenciar) {
-        invocarRender("renderProveedores");
-        invocarRender("renderMapa");
+        renderProveedoresDOM();
+        renderMapaComprasDOM();
       }
       return;
     }
@@ -345,21 +661,19 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderProveedores");
-      invocarRender("renderMapa");
+      renderProveedoresDOM();
+      renderMapaComprasDOM();
     }
   };
 
   /**
    * Hoja: CLIENTES
-   * Columnas: id,nombreApellidos,cedula,telefono,ubicacion,modalidadPedido,productos,lat,lng
    */
   global.cargarHojaClientes = function cargarHojaClientes(filasClientes, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasClientes) || filasClientes.length === 0) {
       if (!silenciar) {
-        invocarRender("renderClientes");
-        invocarRender("renderMapa");
+        renderClientesDOM();
       }
       return;
     }
@@ -409,22 +723,20 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderClientes");
-      invocarRender("renderMapa");
+      renderClientesDOM();
     }
   };
 
   /**
    * Hoja: COMPRAS
-   * Columnas: id,time,fecha,proveedorId,proveedorNombre,producto,unidad,cantidad,kgPorPano,kgTotales,precioCompraUsd,totalUsd,ubicacion,lat,lng
    */
   global.cargarHojaCompras = function cargarHojaCompras(filasCompras, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasCompras) || filasCompras.length === 0) {
       if (!silenciar) {
-        invocarRender("renderCompras");
-        invocarRender("renderDeposito");
-        invocarRender("renderBalance");
+        renderComprasDOM();
+        renderDepositoDOM();
+        renderMapaComprasDOM();
       }
       return;
     }
@@ -482,24 +794,21 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderCompras");
-      invocarRender("renderDeposito");
-      invocarRender("renderBalance");
+      renderComprasDOM();
+      renderDepositoDOM();
+      renderMapaComprasDOM();
     }
   };
 
   /**
    * Hoja: VENTAS
-   * Columnas: id,time,fecha,clienteId,clienteNombre,producto,idProducto,unidad,kilos,precioVentaUsd,totalVentaNetoUsd,abonoInicialUsd,restaUsd,devolucionKg,devolucionNota,lat,lng
    */
   global.cargarHojaVentas = function cargarHojaVentas(filasVentas, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasVentas) || filasVentas.length === 0) {
       if (!silenciar) {
-        invocarRender("renderVentas");
-        invocarRender("renderDeposito");
-        invocarRender("renderBalance");
-        invocarRender("renderMapa");
+        renderVentasDOM();
+        renderDepositoDOM();
       }
       return;
     }
@@ -594,23 +903,19 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderVentas");
-      invocarRender("renderDeposito");
-      invocarRender("renderBalance");
-      invocarRender("renderMapa");
+      renderVentasDOM();
+      renderDepositoDOM();
     }
   };
 
   /**
    * Hoja: ABONOS
-   * Columnas: id,fecha,ventaId,clienteId,clienteNombre,montoUsd,tipoMovimiento
    */
   global.cargarHojaAbonos = function cargarHojaAbonos(filasAbonos, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasAbonos) || filasAbonos.length === 0) {
       if (!silenciar) {
-        invocarRender("renderVentas");
-        invocarRender("renderBalance");
+        renderVentasDOM();
       }
       return;
     }
@@ -682,20 +987,18 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderVentas");
-      invocarRender("renderBalance");
+      renderVentasDOM();
     }
   };
 
   /**
    * Hoja: GASTOS
-   * Columnas: id,fecha,concepto,montoUsd,categoria
    */
   global.cargarHojaGastos = function cargarHojaGastos(filasGastos, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasGastos) || filasGastos.length === 0) {
       if (!silenciar) {
-        invocarRender("renderBalance");
+        renderGastosDOM();
       }
       return;
     }
@@ -731,19 +1034,18 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderBalance");
+      renderGastosDOM();
     }
   };
 
   /**
    * Hoja: MERMAS
-   * Columnas: id_merma,fecha_hora,variedad,kilos_merma,motivo,id_referencia,costo_estimado_usd,notas,creado_por
    */
   global.cargarHojaMermas = function cargarHojaMermas(filasMermas, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasMermas) || filasMermas.length === 0) {
       if (!silenciar) {
-        invocarRender("renderDeposito");
+        renderDepositoDOM();
       }
       return;
     }
@@ -792,13 +1094,12 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderDeposito");
+      renderDepositoDOM();
     }
   };
 
   /**
    * Hoja: OFERTAS_PEDIDOS
-   * Columnas: id_solicitud,fecha_hora,tipo_solicitud,id_usuario,nombre_usuario,rol_usuario,variedad,kilos_solicitados,precio_propuesto_usd,estado,respuesta_mediador,fecha_respuesta
    */
   global.cargarHojaOfertasPedidos = function cargarHojaOfertasPedidos(
     filasOfertasPedidos,
@@ -806,7 +1107,7 @@
   ) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasOfertasPedidos) || filasOfertasPedidos.length === 0) {
-      if (!silenciar) invocarRender("renderOfertasPedidos");
+      if (!silenciar) renderOfertasPedidosDOM();
       return;
     }
 
@@ -860,12 +1161,9 @@
       saveState();
     }
 
-    if (!silenciar) invocarRender("renderOfertasPedidos");
+    if (!silenciar) renderOfertasPedidosDOM();
   };
 
-  /**
-   * Fusiona entradas en AppState.reclamos sin duplicar ni sobrescribir ciegamente
-   */
   function integrarReclamosEnEstado(nuevosReclamos, ajustesMerma) {
     const mapaActual = new Map(
       (Array.isArray(state.reclamos) ? state.reclamos : []).map((r) => [String(r.id), r])
@@ -891,14 +1189,13 @@
 
   /**
    * Hoja: RECLAMOS
-   * Columnas: id,fecha,tipo,referenciaId,motivo,kilosAfectados,montoUsd
    */
   global.cargarHojaReclamos = function cargarHojaReclamos(filasReclamos, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasReclamos) || filasReclamos.length === 0) {
       if (!silenciar) {
-        invocarRender("renderReclamos");
-        invocarRender("renderDeposito");
+        renderReclamosDOM();
+        renderDepositoDOM();
       }
       return;
     }
@@ -953,21 +1250,20 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderReclamos");
-      invocarRender("renderDeposito");
+      renderReclamosDOM();
+      renderDepositoDOM();
     }
   };
 
   /**
    * Hoja: QUEJAS_RECLAMOS
-   * Columnas: id_reclamo,fecha_registro,tipo_actor,id_usuario,nombre_usuario,id_referencia_op,id_orden_despacho,motivo,severidad,descripcion,estado,resolucion,ajuste_usd,ajuste_kg,fecha_cierre,creado_por
    */
   global.cargarHojaQuejasReclamos = function cargarHojaQuejasReclamos(filasQuejas, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasQuejas) || filasQuejas.length === 0) {
       if (!silenciar) {
-        invocarRender("renderReclamos");
-        invocarRender("renderDeposito");
+        renderReclamosDOM();
+        renderDepositoDOM();
       }
       return;
     }
@@ -1065,19 +1361,18 @@
     }
 
     if (!silenciar) {
-      invocarRender("renderReclamos");
-      invocarRender("renderDeposito");
+      renderReclamosDOM();
+      renderDepositoDOM();
     }
   };
 
   /**
    * Hoja: VEHICULOS
-   * Columnas: id,placa,marcaModelo,aseguradora,poliza,cobertura,vencimiento,km,mantenimiento
    */
   global.cargarHojaVehiculos = function cargarHojaVehiculos(filasVehiculos, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasVehiculos) || filasVehiculos.length === 0) {
-      if (!silenciar) invocarRender("renderVehiculos");
+      if (!silenciar) renderVehiculosDOM();
       return;
     }
 
@@ -1126,12 +1421,11 @@
       saveState();
     }
 
-    if (!silenciar) invocarRender("renderVehiculos");
+    if (!silenciar) renderVehiculosDOM();
   };
 
   /**
    * Hoja: INCIDENTES_VEHICULOS
-   * Columnas: id_incidente,fecha_incidente,id_vehiculo,alias_vehiculo,tipo_incidente,sistema,descripcion,estado,proximo_recordatorio_opcional,id_gasto_vinculado,notas,creado_por
    */
   global.cargarHojaIncidentesVehiculos = function cargarHojaIncidentesVehiculos(
     filasIncidentes,
@@ -1139,7 +1433,7 @@
   ) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasIncidentes) || filasIncidentes.length === 0) {
-      if (!silenciar) invocarRender("renderVehiculos");
+      if (!silenciar) renderVehiculosDOM();
       return;
     }
 
@@ -1222,7 +1516,7 @@
       saveState();
     }
 
-    if (!silenciar) invocarRender("renderVehiculos");
+    if (!silenciar) renderVehiculosDOM();
   };
 
   function integrarMensajesEnEstado(nuevosMensajes) {
@@ -1241,12 +1535,11 @@
 
   /**
    * Hoja: MENSAJES
-   * Columnas: id,fechaHora,remitenteId,destinatarioId,destinatarioNombre,texto
    */
   global.cargarHojaMensajes = function cargarHojaMensajes(filasMensajes, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasMensajes) || filasMensajes.length === 0) {
-      if (!silenciar) invocarRender("renderChat");
+      if (!silenciar) invocarRenderGlobal("renderChat");
       return;
     }
 
@@ -1294,17 +1587,16 @@
       saveState();
     }
 
-    if (!silenciar) invocarRender("renderChat");
+    if (!silenciar) invocarRenderGlobal("renderChat");
   };
 
   /**
    * Hoja: CHAT_MENSAJES
-   * Columnas: id_mensaje,fecha_hora,id_remitente,id_destinatario,mensaje,adjunto_url,leido
    */
   global.cargarHojaChatMensajes = function cargarHojaChatMensajes(filasChat, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasChat) || filasChat.length === 0) {
-      if (!silenciar) invocarRender("renderChat");
+      if (!silenciar) invocarRenderGlobal("renderChat");
       return;
     }
 
@@ -1341,10 +1633,10 @@
 
       let textoFinal = textoRaw;
       if (!esPropio && destinatarioNombre && textoRaw && !textoRaw.startsWith("<")) {
-        textoFinal = `<strong>${destinatarioNombre}:</strong> ${textoRaw}`;
+        textoFinal = `<strong>${escaparHtml(destinatarioNombre)}:</strong> ${escaparHtml(textoRaw)}`;
       }
       if (adjuntoUrl) {
-        const enlace = `<a href="${adjuntoUrl}" target="_blank" rel="noopener noreferrer">Ver adjunto</a>`;
+        const enlace = `<a href="${escaparHtml(adjuntoUrl)}" target="_blank" rel="noopener noreferrer">Ver adjunto</a>`;
         textoFinal = textoFinal ? `${textoFinal} · ${enlace}` : enlace;
       }
 
@@ -1367,17 +1659,16 @@
       saveState();
     }
 
-    if (!silenciar) invocarRender("renderChat");
+    if (!silenciar) invocarRenderGlobal("renderChat");
   };
 
   /**
    * Hoja: LOG_AUDITORIA
-   * Columnas: id_log,fecha_hora,id_usuario,evento,detalle
    */
   global.cargarHojaLogAuditoria = function cargarHojaLogAuditoria(filasLog, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
     if (!Array.isArray(filasLog) || filasLog.length === 0) {
-      if (!silenciar) invocarRender("renderLogAuditoria");
+      if (!silenciar) renderLogAuditoriaDOM();
       return;
     }
 
@@ -1421,7 +1712,7 @@
       saveState();
     }
 
-    if (!silenciar) invocarRender("renderLogAuditoria");
+    if (!silenciar) renderLogAuditoriaDOM();
   };
 
   global.registrarLogAuditoria = function registrarLogAuditoria(evento, detalle = "") {
@@ -1440,12 +1731,12 @@
     };
     state.logAuditoria.unshift(entrada);
     saveState();
-    invocarRender("renderLogAuditoria");
+    renderLogAuditoriaDOM();
     return entrada;
   };
 
   // --------------------------------------------------------------------------
-  // 4. ORQUESTACIÓN CENTRAL: aplicarEstadoDesdeSheets Y sincronizarDesdeSheets
+  // 5. ORQUESTACIÓN CENTRAL: aplicarEstadoDesdeSheets Y sincronizarDesdeSheets
   // --------------------------------------------------------------------------
   function extraerFilas(payload, clavesPosibles) {
     if (!payload || typeof payload !== "object") return null;
@@ -1457,10 +1748,6 @@
     return null;
   }
 
-  /**
-   * Aplica un objeto/respuesta con filas de una o varias hojas sin sobreescribir
-   * con vacíos y respetando el orden de dependencias.
-   */
   global.aplicarEstadoDesdeSheets = function aplicarEstadoDesdeSheets(payload) {
     if (!payload || typeof payload !== "object") {
       renderVistasOperativas();
@@ -1509,14 +1796,12 @@
       "log_auditoria"
     ]);
 
-    // Paso 1: entidades base
     if (filasUsuarios) global.cargarHojaUsuarios(filasUsuarios, optsSilenciosas);
     if (filasMercancia) global.cargarHojaMercancia(filasMercancia, optsSilenciosas);
     if (filasProveedores) global.cargarHojaProveedores(filasProveedores, optsSilenciosas);
     if (filasClientes) global.cargarHojaClientes(filasClientes, optsSilenciosas);
     if (filasVehiculos) global.cargarHojaVehiculos(filasVehiculos, optsSilenciosas);
 
-    // Paso 2: operaciones y movimientos
     if (filasCompras) global.cargarHojaCompras(filasCompras, optsSilenciosas);
     if (filasVentas) global.cargarHojaVentas(filasVentas, optsSilenciosas);
     if (filasAbonos) global.cargarHojaAbonos(filasAbonos, optsSilenciosas);
@@ -1531,7 +1816,6 @@
       global.cargarHojaIncidentesVehiculos(filasIncidentesVehiculos, optsSilenciosas);
     }
 
-    // Paso 3: comunicación y auditoría
     if (filasMensajes) global.cargarHojaMensajes(filasMensajes, optsSilenciosas);
     if (filasChatMensajes) global.cargarHojaChatMensajes(filasChatMensajes, optsSilenciosas);
     if (filasLogAuditoria) global.cargarHojaLogAuditoria(filasLogAuditoria, optsSilenciosas);
@@ -1541,10 +1825,6 @@
     return state;
   };
 
-  /**
-   * Consulta el backend configurado (Google Apps Script / proxy) y sincroniza todas las hojas.
-   * Si se pasa un payload directo, lo aplica sin requerir red.
-   */
   global.sincronizarDesdeSheets = async function sincronizarDesdeSheets(payloadDirecto = null) {
     if (payloadDirecto && typeof payloadDirecto === "object") {
       return global.aplicarEstadoDesdeSheets(payloadDirecto);
@@ -1572,4 +1852,11 @@
     const datos = await respuesta.json();
     return global.aplicarEstadoDesdeSheets(datos);
   };
+
+  // Pintado inicial si ya existe estado previo en AppState
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", renderVistasOperativas);
+  } else {
+    renderVistasOperativas();
+  }
 })(window);
