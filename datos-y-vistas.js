@@ -133,14 +133,52 @@
     return limpio;
   }
 
-  // --------------------------------------------------------------------------
+ // --------------------------------------------------------------------------
   // 2. ESTADO GLOBAL (AppState) Y PERSISTENCIA
   // --------------------------------------------------------------------------
   global.AppState = global.AppState || {};
   const state = global.AppState;
 
+  function rescatarCatalogoLocal() {
+    const claves = [
+      "la_quesera_state_v1",
+      "la_quesera_state_backup_v1",
+      "queso_artesanal_state_v5",
+      "LA_QUESERA_APP_STATE_V1"
+    ];
+    let mejor = [];
+    for (const k of claves) {
+      try {
+        const raw = global.localStorage?.getItem(k);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        const arr =
+          Array.isArray(parsed?.catalogoMercancia) && parsed.catalogoMercancia.length
+            ? parsed.catalogoMercancia
+            : Array.isArray(parsed?.mercancia) && parsed.mercancia.length
+              ? parsed.mercancia
+              : Array.isArray(parsed?.inventario) && parsed.inventario.length
+                ? parsed.inventario
+                : [];
+        if (arr.length > mejor.length) mejor = arr;
+      } catch (_) {}
+    }
+    return mejor;
+  }
+
+  const catalogoInicial =
+    Array.isArray(state.mercancia) && state.mercancia.length
+      ? state.mercancia
+      : Array.isArray(state.inventario) && state.inventario.length
+        ? state.inventario
+        : Array.isArray(state.catalogoMercancia) && state.catalogoMercancia.length
+          ? state.catalogoMercancia
+          : rescatarCatalogoLocal();
+
   state.usuarios = Array.isArray(state.usuarios) ? state.usuarios : [];
-  state.inventario = Array.isArray(state.inventario) ? state.inventario : [];
+  state.inventario = catalogoInicial;
+  state.mercancia = catalogoInicial;
+  state.catalogoMercancia = catalogoInicial;
   state.proveedores = Array.isArray(state.proveedores) ? state.proveedores : [];
   state.clientes = Array.isArray(state.clientes) ? state.clientes : [];
   state.compras = Array.isArray(state.compras) ? state.compras : [];
@@ -195,6 +233,112 @@
     invocarRender("renderTodo");
   }
 
+  // --------------------------------------------------------------------------
+  // 3. CARGADORES POR HOJA DE GOOGLE SHEETS
+  // --------------------------------------------------------------------------
+
+  /**
+- Hoja: USUARIOS
+   */
+  global.cargarHojaUsuarios = function cargarHojaUsuarios(filasUsuarios, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasUsuarios) || filasUsuarios.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderClientes");
+        invocarRender("renderProveedores");
+      }
+      return;
+    }
+
+    const cargados = [];
+    filasUsuarios.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || row.id_usuario || "").trim();
+      const nombre = String(row.nombre || row.nombreApellidos || row.nombre_usuario || "").trim();
+      const rol = String(row.rol || row.rol_usuario || "").trim();
+      const telefono = String(row.telefono || "").trim();
+      const ubicacion = String(row.ubicacion || "").trim();
+
+      if (!id && !nombre && !rol && !telefono && !ubicacion) return;
+
+      cargados.push({
+        id: id || uid(`usr-${idx}`),
+        nombre,
+        rol,
+        telefono,
+        ubicacion,
+        activo: parsearBooleano(row.activo, true)
+      });
+    });
+
+    if (cargados.length > 0) {
+      state.usuarios = cargados;
+      saveState();
+    }
+
+    if (!silenciar) {
+      invocarRender("renderClientes");
+      invocarRender("renderProveedores");
+    }
+  };
+
+  /**
+- Hoja: MERCANCÍA
+- Columnas: id,nombre,unidadesCompra,unidadesVenta,permiteDetallado,actualizado_en
+   */
+  global.cargarHojaMercancia = function cargarHojaMercancia(filasMercancia, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasMercancia) || filasMercancia.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderInventario");
+        invocarRender("renderDeposito");
+      }
+      return;
+    }
+
+    const cargados = [];
+    filasMercancia.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const nombre = normalizarProducto(row.nombre || row.producto || "");
+      if (!id && !nombre) return;
+
+      const unidadesCompraRaw = parsearListaOJson(row.unidadesCompra);
+      const unidadesVentaRaw = parsearListaOJson(row.unidadesVenta);
+
+      // Aplica regla de negocio: bloquea "Unidad" si no se solicita explícitamente por regla especial
+      const unidadesCompra = unidadesCompraRaw.filter((u) => !esUnidadBloqueada(u));
+      const unidadesVenta = unidadesVentaRaw.filter((u) => !esUnidadBloqueada(u));
+
+      const esQuesoDuro = nombre === "Queso Duro";
+      const permiteDetallado = parsearBooleano(
+        row.permiteDetallado,
+        esQuesoDuro ? true : false
+      );
+
+      cargados.push({
+        id: id || uid(`mrc-${idx}`),
+        nombre: nombre || "Producto",
+        unidadesCompra: unidadesCompra.length > 0 ? unidadesCompra : ["Saco", "Guacal", "Paño"],
+        unidadesVenta: unidadesVenta.length > 0 ? unidadesVenta : ["Kg", "Paño", "Saco"],
+        permiteDetallado,
+        esQuesoDuro,
+        actualizadoEn: String(row.actualizado_en || hoyISO()).trim()
+      });
+    });
+
+    if (cargados.length > 0) {
+      state.inventario = cargados;
+      state.mercancia = cargados;
+      state.catalogoMercancia = cargados;
+      saveState();
+    }
+
+    if (!silenciar) {
+      invocarRender("renderInventario");
+      invocarRender("renderDeposito");
+    }
+  };
   // --------------------------------------------------------------------------
   // 3. CARGADORES POR HOJA DE GOOGLE SHEETS
   // --------------------------------------------------------------------------
