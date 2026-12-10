@@ -1610,12 +1610,58 @@
       })
       .join("");
   }
-
   if (typeof global.renderInventario !== "function") {
     global.renderInventario = pintarMercanciaEnTabla;
   }
-  if (typeof global.renderDeposito !== "function") {
-    global.renderDeposito = pintarMercanciaEnTabla;
-  }
+
+  global.renderDeposito = function renderDeposito() {
+    const tbody = document.getElementById("deposito-tbody");
+    if (!tbody) return;
+
+    const productos = Array.isArray(state.inventario) ? state.inventario : [];
+
+    const filas = productos.map(function (p) {
+      const clave = normalizarProducto(p.nombre).toLowerCase();
+
+      const comprado = state.compras
+        .filter(function (c) {
+          return normalizarProducto(c.producto).toLowerCase() === clave;
+        })
+        .reduce(function (s, c) {
+          return s + (Number(c.kgTotales) || 0);
+        }, 0);
+
+      const vendido = state.ventas
+        .filter(function (v) {
+          return normalizarProducto(v.producto).toLowerCase() === clave;
+        })
+        .reduce(function (s, v) {
+          return s + Math.max(0, (Number(v.kilos) || 0) - (Number(v.devolucionKg) || 0));
+        }, 0);
+
+      const merma = state.mermas
+        .filter(function (m) {
+          return normalizarProducto(m.producto || m.variedad).toLowerCase() === clave;
+        })
+        .reduce(function (s, m) {
+          return s + (Number(m.kg) || 0);
+        }, 0);
+
+      const disponible = Math.max(0, comprado - vendido - merma);
+
+      return `
+        <tr>
+          <td><strong>${p.nombre || ""}</strong></td>
+          <td>${comprado.toFixed(2)} kg</td>
+          <td>${vendido.toFixed(2)} kg</td>
+          <td>${merma.toFixed(2)} kg</td>
+          <td><strong>${disponible.toFixed(2)} kg</strong></td>
+        </tr>
+      `;
+    });
+
+    tbody.innerHTML = filas.join("");
+  };
+
   global.pintarMercanciaEnTabla = pintarMercanciaEnTabla;
 })(window);
