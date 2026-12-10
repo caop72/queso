@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CAOP PLUS COMERCIO</title>
+  <style>
+    :root { --bg: #f4f6f9; --surface: #fff; --border: #e5e7eb; --accent: #eab308; --ink: #111827; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+    .topbar { height: 56px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+    .layout { display: flex; min-height: calc(100vh - 56px); }
+    .sidebar { width: 220px; background: var(--surface); border-right: 1px solid var(--border); padding: 12px 8px; }
+    .nav-btn { width: 100%; text-align: left; background: transparent; border: 0; padding: 10px 14px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; }
+    .nav-btn:hover { background: #f3f4f6; }
+    .nav-btn.active { background: var(--accent); font-weight: bold; }
+    .main { flex: 1; padding: 20px; }
+    .vista { display: none; }
+    .vista.active { display: block; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+    th { background: #f9fafb; font-size: 12px; text-transform: uppercase; }
+    input, select { padding: 8px; border: 1px solid #ccc; border-radius: 6px; width: 100%; margin-bottom: 10px; }
+    button[type="submit"] { background: var(--accent); border: 0; padding: 10px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div><strong>CAOP PLUS COMERCIO</strong></div>
+    <div id="estado-conexion">Sincronizando...</div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <button type="button" class="nav-btn active" data-vista="vista-mercancia">Mercancía</button>
+      <button type="button" class="nav-btn" data-vista="vista-proveedores">Proveedores</button>
+      <button type="button" class="nav-btn" data-vista="vista-compra">Compra</button>
+      <button type="button" class="nav-btn" data-vista="vista-venta">Venta</button>
+      <button type="button" class="nav-btn" data-vista="vista-gastos">Gastos</button>
+    </aside>
+
+    <main class="main">
+      <!-- VISTA MERCANCÍA -->
+      <section id="vista-mercancia" class="vista active">
+        <div class="card">
+          <h2>Catálogo de Mercancía</h2>
+          <table>
+            <thead><tr><th>Producto</th><th>Unidades Compra</th><th>Unidades Venta</th></tr></thead>
+            <tbody id="tbody-mercancia"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VISTA PROVEEDORES -->
+      <section id="vista-proveedores" class="vista">
+        <div class="card">
+          <h2>Proveedores</h2>
+          <table>
+            <thead><tr><th>Nombre</th><th>Teléfono</th><th>Rol</th></tr></thead>
+            <tbody id="tbody-proveedores"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VISTA COMPRA -->
+      <section id="vista-compra" class="vista">
+        <div class="card">
+          <h2>Registrar Compra</h2>
+          <form id="form-compra">
+            <input type="text" id="cmp-producto" placeholder="Producto" required>
+            <input type="number" id="cmp-cantidad" placeholder="Cantidad" required>
+            <input type="number" id="cmp-precio" placeholder="Precio Unitario ($)" required>
+            <button type="submit">Guardar Compra</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- VISTA VENTA -->
+      <section id="vista-venta" class="vista">
+        <div class="card">
+          <h2>Registrar Venta</h2>
+          <form id="form-venta">
+            <input type="text" id="vta-producto" placeholder="Producto" required>
+            <input type="number" id="vta-cantidad" placeholder="Cantidad" required>
+            <input type="number" id="vta-precio" placeholder="Precio Unitario ($)" required>
+            <button type="submit">Guardar Venta</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- VISTA GASTOS -->
+      <section id="vista-gastos" class="vista">
+        <div class="card">
+          <h2>Registrar Gasto</h2>
+          <form id="form-gasto">
+            <input type="text" id="gst-concepto" placeholder="Concepto" required>
+            <input type="number" id="gst-monto" placeholder="Monto ($)" required>
+            <button type="submit">Guardar Gasto</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
