@@ -1572,4 +1572,50 @@
     const datos = await respuesta.json();
     return global.aplicarEstadoDesdeSheets(datos);
   };
+  function pintarMercanciaEnTabla() {
+    const tbody = document.getElementById("mercancia-tbody");
+    if (!tbody) return;
+
+    const lista =
+      Array.isArray(state.mercancia) && state.mercancia.length > 0
+        ? state.mercancia
+        : Array.isArray(state.inventario)
+          ? state.inventario
+          : [];
+
+    tbody.innerHTML = lista
+      .map((item, idx) => {
+        const nombre = String(item.nombre || item.producto || item.rubro || "").trim();
+        const uCompra = Array.isArray(item.unidadesCompra)
+          ? item.unidadesCompra.join(", ")
+          : String(item.unidadesCompra || "");
+        const uVenta = Array.isArray(item.unidadesVenta)
+          ? item.unidadesVenta.join(", ")
+          : String(item.unidadesVenta || "");
+        const fracc =
+          item.permiteDetallado === true || String(item.permiteDetallado).toLowerCase() === "true"
+            ? "Detallado / Peso"
+            : "Unidad Cerrada";
+        const id = String(item.id || `mrc-${idx + 1}`);
+
+        return `
+          <tr>
+            <td><strong>${nombre}</strong></td>
+            <td>${uCompra}</td>
+            <td>${uVenta}</td>
+            <td>${fracc}</td>
+            <td>${id}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  if (typeof global.renderInventario !== "function") {
+    global.renderInventario = pintarMercanciaEnTabla;
+  }
+  if (typeof global.renderDeposito !== "function") {
+    global.renderDeposito = pintarMercanciaEnTabla;
+  }
+  global.pintarMercanciaEnTabla = pintarMercanciaEnTabla;
 })(window);
