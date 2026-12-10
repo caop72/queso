@@ -3,6 +3,292 @@ let ventaEditandoId = null;
 let gastoEditandoId = null;
 let vehiculoEditandoId = null;
 
+// ============================================================================
+// REGISTRO HACIA SHEETS, RUBROS COMPARTIDOS Y ESPEJO DE UNIDADES (COMPRA/VENTA)
+// ============================================================================
+async function enviarASheetsSeguro(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  if (typeof apiCall === "function") {
+    try {
+      return await apiCall(payload);
+    } catch (err) {
+      console.warn("[La Quesera] Aviso al enviar a Sheets:", err);
+      return null;
+    }
+  }
+  const endpoint =
+    window.CONFIG?.SHEETS_API_URL ||
+    window.CONFIG?.API_URL ||
+    window.CONFIG?.WEB_APP_URL ||
+    "";
+  if (!endpoint) return null;
+  try {
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    return resp.ok ? await resp.json().catch(() => null) : null;
+  } catch (err) {
+    console.warn("[La Quesera] Error de red al registrar en Sheets:", err);
+    return null;
+  }
+}
+
+function asegurarCatalogosUnidadesEspejo() {
+  const st = typeof AppState !== "undefined" ? AppState : (window.AppState || window.state);
+  if (!st) return null;
+
+  if (!Array.isArray(st.unidadesCompraCatalogo)) st.unidadesCompraCatalogo = [];
+  if (!Array.isArray(st.unidadesVentaCatalogo)) st.unidadesVentaCatalogo = [];
+  if (!Array.isArray(st.catalogoMercancia)) st.catalogoMercancia = [];
+  if (!Array.isArray(st.inventario)) st.inventario = [];
+  if (!Array.isArray(st.mercancia)) st.mercancia = [];
+
+  st.unidadesCompraCatalogo.forEach((u) => {
+    const limpia = String(u || "").trim();
+    if (limpia && !st.unidadesVentaCatalogo.some((v) => String(v).toLowerCase() === limpia.toLowerCase())) {
+      st.unidadesVentaCatalogo.push(limpia);
+    }
+  });
+
+  st.unidadesVentaCatalogo.forEach((u) => {
+    const limpia = String(u || "").trim();
+    if (limpia && !st.unidadesCompraCatalogo.some((c) => String(c).toLowerCase() === limpia.toLowerCase())) {
+      st.unidadesCompraCatalogo.push(limpia);
+    }
+  });
+
+  return st;
+}
+
+async function registrarRubroYRefrescar(rubroNuevo, origen = "mercancia") {
+  const st = asegurarCatalogosUnidadesEspejo();
+  if (!st || !rubroNuevo) return null;
+
+  const nombre = String(
+    rubroNuevo.nombre || rubroNuevo.producto || rubroNuevo.rubro || ""
+  ).trim();
+  if (!nombre) return null;
+
+  const clave = nombre.toLowerCase();
+  const baseUnidades = Array.from(
+    new Set([
+      ...(st.unidadesCompraCatalogo || []),
+      ...(st.unidadesVentaCatalogo || []),
+      "Saco",
+      "Guacal",
+      "Paño",
+      "Kg"
+    ].filter(Boolean))
+  );
+
+  const unidadesCompra =
+    Array.isArray(rubroNuevo.unidadesCompra) && rubroNuevo.unidadesCompra.length > 0
+      ? [...rubroNuevo.unidadesCompra]
+      : baseUnidades;
+
+  const unidadesVenta =
+    Array.isArray(rubroNuevo.unidadesVenta) && rubroNuevo.unidadesVenta.length > 0
+      ? [...rubroNuevo.unidadesVenta]
+      : baseUnidades;
+
+  const itemNormalizado = {
+    id: rubroNuevo.id || (typeof uid === "function" ? uid("mrc") : `mrc-${Date.now()}`),
+    nombre,
+    unidadesCompra,
+    unidadesVenta,
+    permiteDetallado: Boolean(rubroNuevo.permiteDetallado),
+    actualizado_en: typeof ahoraISO === "function" ? ahoraISO() : new Date().toISOString()
+  };
+
+  [st.catalogoMercancia, st.inventario, st.mercancia].forEach((lista) => {
+    const idx = lista.findIndex(
+      (x) => String(x?.nombre || x?.producto || x?.rubro || "").trim().toLowerCase() === clave
+    );
+    if (idx === -1) {
+      lista.push({ ...itemNormalizado });
+    } else {
+      lista[idx] = { ...lista[idx], ...itemNormalizado };
+    }
+  });
+
+  if (typeof saveState === "function") saveState();
+  if (typeof pintarMercanciaEnTabla === "function") {
+    pintarMercanciaEnTabla();
+  } else if (typeof renderInventario === "function") {
+    renderInventario();
+  }
+  if (typeof renderSelectProductosCompra === "function") renderSelectProductosCompra(nombre);
+  if (typeof renderSelectProductosVenta === "function") renderSelectProductosVenta(nombre);
+
+  await enviarASheetsSeguro({
+    action: "guardarRubro",
+    accion: "guardarRubro",
+    hoja: "MERCANCIA",
+    datos: {
+      id: itemNormalizado.id,
+      nombre: itemNormalizado.nombre,
+      unidadesCompra: itemNormalizado.unidadesCompra.join(", "),
+      unidadesVenta: itemNormalizado.unidadesVenta.join(", "),
+      permiteDetallado: itemNormalizado.permiteDetallado,
+      actualizado_en: itemNormalizado.actualizado_en,
+      origen
+    }
+  });
+
+  return itemNormalizado;
+}
+
+async function sincronizarUnidadEnAmbosLados(unidadNueva, unidadAnterior = null, nombreRubroActual = null) {
+  const st = asegurarCatalogosUnidadesEspejo();
+  if (!st) return;
+
+  const nuevaLimpia = String(unidadNueva || "").trim();
+  const anteriorLimpia = unidadAnterior ? String(unidadAnterior).trim() : null;
+
+  const aplicarEnArreglo = (arr) => {
+    if (!Array.isArray(arr)) return;
+    if (anteriorLimpia) {
+      const idxAnt = arr.findIndex((x) => String(x).toLowerCase() === anteriorLimpia.toLowerCase());
+      if (idxAnt !== -1) {
+        if (nuevaLimpia) {
+          arr[idxAnt] = nuevaLimpia;
+        } else {
+          arr.splice(idxAnt, 1);
+        }
+      }
+    }
+    if (nuevaLimpia && !arr.some((x) => String(x).toLowerCase() === nuevaLimpia.toLowerCase())) {
+      arr.push(nuevaLimpia);
+    }
+    const vistos = new Set();
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const k = String(arr[i] || "").trim().toLowerCase();
+      if (!k || vistos.has(k)) {
+        arr.splice(i, 1);
+      } else {
+        vistos.add(k);
+      }
+    }
+  };
+
+  aplicarEnArreglo(st.unidadesCompraCatalogo);
+  aplicarEnArreglo(st.unidadesVentaCatalogo);
+
+  const rubrosAfectados = nombreRubroActual
+    ? st.catalogoMercancia.filter(
+        (r) => String(r?.nombre || "").trim().toLowerCase() === String(nombreRubroActual).trim().toLowerCase()
+      )
+    : st.catalogoMercancia;
+
+  rubrosAfectados.forEach((rubro) => {
+    rubro.unidadesCompra = Array.isArray(rubro.unidadesCompra) ? [...rubro.unidadesCompra] : [];
+    rubro.unidadesVenta = Array.isArray(rubro.unidadesVenta) ? [...rubro.unidadesVenta] : [];
+    aplicarEnArreglo(rubro.unidadesCompra);
+    aplicarEnArreglo(rubro.unidadesVenta);
+    rubro.actualizado_en = typeof ahoraISO === "function" ? ahoraISO() : new Date().toISOString();
+  });
+
+  if (typeof saveState === "function") saveState();
+  if (typeof renderSelectUnidadesCompra === "function") {
+    renderSelectUnidadesCompra(nuevaLimpia || null);
+  }
+  if (typeof renderSelectUnidadesVenta === "function") {
+    renderSelectUnidadesVenta(nuevaLimpia || null);
+  }
+  renderGestorUnidadesEspejo();
+
+  await enviarASheetsSeguro({
+    action: "sincronizarUnidad",
+    accion: "sincronizarUnidad",
+    datos: {
+      unidadNueva: nuevaLimpia,
+      unidadAnterior: anteriorLimpia || "",
+      rubro: nombreRubroActual || "",
+      unidadesCompra: [...st.unidadesCompraCatalogo],
+      unidadesVenta: [...st.unidadesVentaCatalogo],
+      actualizado_en: typeof ahoraISO === "function" ? ahoraISO() : new Date().toISOString()
+    }
+  });
+}
+
+function editarUnidadEnAmbosLados(unidadActual) {
+  const limpiaActual = String(unidadActual || "").trim();
+  if (!limpiaActual) return;
+  const nuevoNombre = prompt(`Editar modalidad "${limpiaActual}" (aplica a Compra y Venta):`, limpiaActual);
+  if (nuevoNombre === null) return;
+  const nuevoLimpio = nuevoNombre.trim();
+  if (!nuevoLimpio) return;
+  sincronizarUnidadEnAmbosLados(nuevoLimpio, limpiaActual);
+}
+
+function eliminarUnidadEnAmbosLados(unidadObjetivo) {
+  const limpia = String(unidadObjetivo || "").trim();
+  if (!limpia) return;
+  if (!confirm(`¿Eliminar la modalidad "${limpia}" de Compra y Venta?`)) return;
+  sincronizarUnidadEnAmbosLados("", limpia);
+}
+
+function renderGestorUnidadesEspejo() {
+  const st = asegurarCatalogosUnidadesEspejo();
+  if (!st) return;
+
+  const listaUnidades = Array.from(
+    new Set([...(st.unidadesCompraCatalogo || []), ...(st.unidadesVentaCatalogo || [])])
+  );
+
+  const contenedores = [
+    document.getElementById("lista-modalidades-unidades"),
+    document.getElementById("cmp-unidades-chips"),
+    document.getElementById("vta-unidades-chips")
+  ].filter(Boolean);
+
+  contenedores.forEach((cont) => {
+    cont.innerHTML = "";
+    listaUnidades.forEach((unidad) => {
+      const chip = document.createElement("span");
+      chip.className = "chip-unidad-espejo";
+      chip.style.cssText =
+        "display:inline-flex;align-items:center;gap:6px;padding:4px 8px;margin:2px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;font-size:12px;";
+
+      const txt = document.createElement("span");
+      txt.textContent = unidad;
+
+      const btnEditar = document.createElement("button");
+      btnEditar.type = "button";
+      btnEditar.title = `Editar ${unidad}`;
+      btnEditar.textContent = "✎";
+      btnEditar.style.cssText =
+        "border:none;background:transparent;cursor:pointer;padding:0 2px;font-size:12px;";
+      btnEditar.addEventListener("click", () => editarUnidadEnAmbosLados(unidad));
+
+      const btnEliminar = document.createElement("button");
+      btnEliminar.type = "button";
+      btnEliminar.title = `Eliminar ${unidad}`;
+      btnEliminar.textContent = "✕";
+      btnEliminar.style.cssText =
+        "border:none;background:transparent;cursor:pointer;padding:0 2px;font-size:12px;color:#b91c1c;";
+      btnEliminar.addEventListener("click", () => eliminarUnidadEnAmbosLados(unidad));
+
+      chip.appendChild(txt);
+      chip.appendChild(btnEditar);
+      chip.appendChild(btnEliminar);
+      cont.appendChild(chip);
+    });
+  });
+}
+
+window.registrarRubroYRefrescar = registrarRubroYRefrescar;
+window.refrescarListaRubrosMercancia = registrarRubroYRefrescar;
+window.sincronizarUnidadEnAmbosLados = sincronizarUnidadEnAmbosLados;
+window.editarUnidadEnAmbosLados = editarUnidadEnAmbosLados;
+window.eliminarUnidadEnAmbosLados = eliminarUnidadEnAmbosLados;
+window.renderGestorUnidadesEspejo = renderGestorUnidadesEspejo;
+
+// ============================================================================
+// COMPRAS
+// ============================================================================
 function renderSelectProveedoresCompra() {
   const selProv = document.getElementById("cmp-proveedor");
   if (!selProv) return;
@@ -59,16 +345,19 @@ function renderSelectProductosCompra(productoPreferido = null) {
 }
 
 function renderSelectUnidadesCompra(unidadPreferida = null) {
+  asegurarCatalogosUnidadesEspejo();
   const selProd = document.getElementById("cmp-producto");
   const selUni = document.getElementById("cmp-unidad");
   if (!selUni) return;
 
   const prev = unidadPreferida || selUni.value;
   const cfg = getConfigRubro(selProd?.value);
-  const unidades =
-    Array.isArray(cfg.unidadesCompra) && cfg.unidadesCompra.length > 0
-      ? cfg.unidadesCompra
-      : AppState.unidadesCompraCatalogo;
+  const unidades = Array.from(
+    new Set([
+      ...(Array.isArray(cfg?.unidadesCompra) ? cfg.unidadesCompra : []),
+      ...(AppState.unidadesCompraCatalogo || [])
+    ].filter(Boolean))
+  );
 
   selUni.innerHTML = "";
   unidades.forEach((u) => {
@@ -82,6 +371,7 @@ function renderSelectUnidadesCompra(unidadPreferida = null) {
     selUni.value = prev;
   }
 
+  renderGestorUnidadesEspejo();
   calcularVistaCompra();
 }
 
@@ -167,25 +457,13 @@ function initComprasEvents() {
     if (typeof abrirModalNuevoRubro === "function") abrirModalNuevoRubro();
   });
 
-  document.getElementById("btn-cmp-add-unidad")?.addEventListener("click", () => {
-    const nueva = prompt("Nueva unidad de compra (ej: Paño, Caja, Piezas, Saco):");
+  document.getElementById("btn-cmp-add-unidad")?.addEventListener("click", async () => {
+    const nueva = prompt("Nueva unidad (aplica a Compra y Venta, ej: Cajas, Paño, Saco):");
     if (!nueva) return;
     const limpio = nueva.trim();
     if (!limpio) return;
-
-    if (!AppState.unidadesCompraCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
-      AppState.unidadesCompraCatalogo.push(limpio);
-    }
-
-    const nombreProd = document.getElementById("cmp-producto")?.value;
-    const rubro = AppState.catalogoMercancia.find((r) => r.nombre === nombreProd);
-    if (rubro && !rubro.unidadesCompra.includes(limpio)) {
-      rubro.unidadesCompra.push(limpio);
-      rubro.actualizado_en = ahoraISO();
-    }
-
-    saveState();
-    renderSelectUnidadesCompra(limpio);
+    const nombreProd = document.getElementById("cmp-producto")?.value || null;
+    await sincronizarUnidadEnAmbosLados(limpio, null, nombreProd);
   });
 
   document.getElementById("form-compra")?.addEventListener("submit", async (e) => {
@@ -260,7 +538,7 @@ function initComprasEvents() {
     saveState();
     renderTodo();
 
-    await apiCall({
+    await enviarASheetsSeguro({
       action: "registrarCompra",
       datos: {
         id_productor: compra.proveedorId,
@@ -310,13 +588,15 @@ function renderCompras() {
         AppState.compras = AppState.compras.filter((x) => x.id !== c.id);
         saveState();
         renderTodo();
-        await apiCall({ action: "eliminarCompra", id: c.id });
+        await enviarASheetsSeguro({ action: "eliminarCompra", id: c.id });
       }
     });
     tbody.appendChild(tr);
   });
 }
-
+// ============================================================================
+// VENTAS
+// ============================================================================
 function renderSelectClientesVenta() {
   const selCli = document.getElementById("vta-cliente");
   if (!selCli) return;
@@ -396,16 +676,19 @@ function renderSelectProductosVenta(productoPreferido = null, lotePreferido = nu
 }
 
 function renderSelectUnidadesVenta(unidadPreferida = null) {
+  asegurarCatalogosUnidadesEspejo();
   const selProd = document.getElementById("vta-producto");
   const selUni = document.getElementById("vta-unidad");
   if (!selUni) return;
 
   const prev = unidadPreferida || selUni.value;
   const cfg = getConfigRubro(selProd?.value);
-  const unidades =
-    Array.isArray(cfg.unidadesVenta) && cfg.unidadesVenta.length > 0
-      ? cfg.unidadesVenta
-      : AppState.unidadesVentaCatalogo;
+  const unidades = Array.from(
+    new Set([
+      ...(Array.isArray(cfg?.unidadesVenta) ? cfg.unidadesVenta : []),
+      ...(AppState.unidadesVentaCatalogo || [])
+    ].filter(Boolean))
+  );
 
   selUni.innerHTML = "";
   unidades.forEach((u) => {
@@ -419,6 +702,7 @@ function renderSelectUnidadesVenta(unidadPreferida = null) {
     selUni.value = prev;
   }
 
+  renderGestorUnidadesEspejo();
   calcularVistaVenta();
 }
 
@@ -522,25 +806,13 @@ function initVentasEvents() {
     renderSelectProductosVenta();
   });
 
-  document.getElementById("btn-vta-add-unidad")?.addEventListener("click", () => {
-    const nueva = prompt("Nueva unidad de venta (ej: kg detallados, Paño, Piezas, Cartón, Unidades):");
+  document.getElementById("btn-vta-add-unidad")?.addEventListener("click", async () => {
+    const nueva = prompt("Nueva unidad (aplica a Compra y Venta, ej: Cajas, kg detallados, Paño):");
     if (!nueva) return;
     const limpio = nueva.trim();
     if (!limpio) return;
-
-    if (!AppState.unidadesVentaCatalogo.some((u) => u.toLowerCase() === limpio.toLowerCase())) {
-      AppState.unidadesVentaCatalogo.push(limpio);
-    }
-
-    const nombreProd = document.getElementById("vta-producto")?.value;
-    const rubro = AppState.catalogoMercancia.find((r) => r.nombre === nombreProd);
-    if (rubro && !rubro.unidadesVenta.includes(limpio)) {
-      rubro.unidadesVenta.push(limpio);
-      rubro.actualizado_en = ahoraISO();
-    }
-
-    saveState();
-    renderSelectUnidadesVenta(limpio);
+    const nombreProd = document.getElementById("vta-producto")?.value || null;
+    await sincronizarUnidadEnAmbosLados(limpio, null, nombreProd);
   });
 
   document.getElementById("btn-close-modal-abono")?.addEventListener("click", () => {
@@ -573,7 +845,7 @@ function initVentasEvents() {
     saveState();
     renderTodo();
 
-    await apiCall({
+    await enviarASheetsSeguro({
       action: "registrarAbono",
       datos: {
         id_operacion: vta.id,
@@ -696,7 +968,7 @@ function initVentasEvents() {
     saveState();
     renderTodo();
 
-    await apiCall({
+    await enviarASheetsSeguro({
       action: "registrarVentaYDespacho",
       datos: {
         id_orden_despacho: venta.id,
@@ -770,7 +1042,7 @@ function renderVentas() {
         AppState.ventas = AppState.ventas.filter((x) => x.id !== v.id);
         saveState();
         renderTodo();
-        await apiCall({ action: "eliminarVenta", id: v.id });
+        await enviarASheetsSeguro({ action: "eliminarVenta", id: v.id });
       }
     });
 
@@ -778,6 +1050,9 @@ function renderVentas() {
   });
 }
 
+// ============================================================================
+// GASTOS Y BALANCE
+// ============================================================================
 function setModoEdicionGasto(gst) {
   const form = document.getElementById("form-gasto");
   const submitBtn = form?.querySelector('button[type="submit"]');
@@ -861,7 +1136,7 @@ function initGastosEvents() {
     saveState();
     renderTodo();
 
-    await apiCall({
+    await enviarASheetsSeguro({
       action: "registrarGasto",
       datos: {
         descripcion: gasto.concepto,
@@ -924,13 +1199,16 @@ function renderBalanceYGastos() {
         AppState.gastos = AppState.gastos.filter((x) => x.id !== g.id);
         saveState();
         renderTodo();
-        await apiCall({ action: "eliminarGasto", id: g.id });
+        await enviarASheetsSeguro({ action: "eliminarGasto", id: g.id });
       }
     });
     tbody.appendChild(tr);
   });
 }
 
+// ============================================================================
+// VEHÍCULOS Y PÓLIZAS
+// ============================================================================
 function evaluarEstadoPoliza(fechaVencStr) {
   if (!fechaVencStr) {
     return { texto: "Sin fecha", clase: "semaforo-amarillo" };
@@ -1045,7 +1323,7 @@ function initVehiculosEvents() {
     saveState();
     renderTodo();
 
-    await apiCall({
+    await enviarASheetsSeguro({
       action: "guardarVehiculo",
       datos: {
         alias: veh.placa,
@@ -1093,7 +1371,51 @@ function renderVehiculos() {
   });
 }
 
+// ============================================================================
+// LISTENER COMPARTIDO PARA "+ NUEVO RUBRO" / "GUARDAR RUBRO" Y ARRANQUE
+// ============================================================================
+function initRubrosCompartidosEvents() {
+  document.addEventListener("click", async (ev) => {
+    const btn = ev.target?.closest?.("button, input[type='submit'], input[type='button']");
+    if (!btn) return;
+
+    const texto = String(btn.textContent || btn.value || "").trim().toLowerCase();
+    const esProveedor = Boolean(
+      btn.closest("#seccion-proveedores, #view-proveedores, [data-vista='proveedores'], #form-proveedor")
+    );
+    const origen = esProveedor ? "proveedores" : "mercancia";
+
+    if (texto === "+ nuevo rubro" || texto === "nuevo rubro") {
+      if (typeof abrirModalNuevoRubro === "function") {
+        setTimeout(() => {
+          const modalAbierto = document.querySelector(".modal:not(.hidden), [role='dialog']:not(.hidden)");
+          if (!modalAbierto) abrirModalNuevoRubro({ origen });
+        }, 10);
+      }
+      return;
+    }
+
+    if (texto === "guardar rubro") {
+      const contenedor = btn.closest("form, .modal, [role='dialog'], section, div, article") || document;
+      const inputNombre = contenedor.querySelector(
+        "input[name*='rubro' i], input[id*='rubro' i], input[placeholder*='rubro' i], input[type='text']:not([readonly]):not([disabled]), input:not([type]):not([readonly]):not([disabled])"
+      );
+      const nombreIngresado = String(inputNombre?.value || "").trim();
+
+      setTimeout(async () => {
+        await registrarRubroYRefrescar(
+          nombreIngresado ? { nombre: nombreIngresado } : null,
+          origen
+        );
+      }, 30);
+    }
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  asegurarCatalogosUnidadesEspejo();
+  renderGestorUnidadesEspejo();
+  initRubrosCompartidosEvents();
   initComprasEvents();
   initVentasEvents();
   initGastosEvents();
