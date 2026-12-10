@@ -1,2310 +1,1575 @@
-window.CONFIG = window.CONFIG || {
-  API_URL: "",
-  MEDIDOR_ID: "USR-0002",
-  MEDIDOR_PIN: "1234"
-};
+/* ============================================================================
+ * LA QUESERA - datos-y-vistas.js
+ * Integración central con Google Sheets, normalización de datos,
+ * cruce seguro entre hojas y renderizado de vistas operativas.
+ * ========================================================================== */
 
-const STORAGE_KEY_STATE = "la_quesera_state_v1";
-const STORAGE_KEY_BACKUP = "la_quesera_state_backup_v1";
-const STORAGE_KEY_QUEUE = "la_quesera_pendiente_sync_v1";
+(function (global) {
+  "use strict";
 
-window.AppState = window.AppState || {
-  pinAcceso: "1234",
-  tasaCambio: 48.5,
-  coords: { lat: 9.9115, lng: -67.3536 },
-  mediadorCoords: null,
-  catalogoMercancia: [
-    {
-      nombre: "Queso Duro Llanero",
-      unidadesCompra: ["Paño", "Piezas"],
-      unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Queso Arepero",
-      unidadesCompra: ["Paño", "Piezas"],
-      unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Queso Mozarela",
-      unidadesCompra: ["Paño", "Piezas"],
-      unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Queso Blanco Semiduro",
-      unidadesCompra: ["Paño", "Piezas"],
-      unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Queso de Mano",
-      unidadesCompra: ["Paño", "Piezas"],
-      unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Queso Guayanés",
-      unidadesCompra: ["Paño", "Piezas"],
-      unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Queso Telita",
-      unidadesCompra: ["Paño", "Piezas"],
-      unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Cuajada Fresca",
-      unidadesCompra: ["Paño", "Piezas"],
-      unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Nata Artesanal",
-      unidadesCompra: ["Caja", "Piezas"],
-      unidadesVenta: ["kg detallados", "Piezas"],
-      permiteDetallado: true
-    },
-    {
-      nombre: "Huevos Criollos",
-      unidadesCompra: ["Caja"],
-      unidadesVenta: ["Cartón", "Unidades"],
-      permiteDetallado: false
+  // --------------------------------------------------------------------------
+  // 1. UTILIDADES BASE Y PARSERS SEGUROS
+  // --------------------------------------------------------------------------
+  const parsearDecimalComa =
+    typeof global.parsearDecimalComa === "function"
+      ? global.parsearDecimalComa
+      : function parsearDecimalComaFallback(valor) {
+          if (typeof valor === "number") {
+            return Number.isFinite(valor) ? valor : null;
+          }
+          if (valor === null || valor === undefined) return null;
+          let s = String(valor).trim();
+          if (!s) return null;
+
+          // Limpia símbolos de moneda y espacios
+          s = s.replace(/[^\d.,-]/g, "").trim();
+          if (!s || s === "-" || s === "," || s === ".") return null;
+
+          const tieneComa = s.includes(",");
+          const tienePunto = s.includes(".");
+
+          if (tieneComa && tienePunto) {
+            // Determina cuál separador actúa como decimal según su última aparición
+            if (s.lastIndexOf(",") > s.lastIndexOf(".")) {
+              s = s.replace(/\./g, "").replace(",", ".");
+            } else {
+              s = s.replace(/,/g, "");
+            }
+          } else if (tieneComa) {
+            // Si hay una sola coma o varias, la coma decimal pasa a punto
+            const partes = s.split(",");
+            if (partes.length === 2 && partes[1].length <= 6) {
+              s = `${partes[0].replace(/\./g, "")}.${partes[1]}`;
+            } else {
+              s = s.replace(/,/g, "");
+            }
+          } else if (tienePunto) {
+            // Si tiene múltiples puntos tipo miles (ej. 1.250.000), los quita
+            const puntos = s.match(/\./g) || [];
+            if (puntos.length > 1) {
+              s = s.replace(/\./g, "");
+            }
+          }
+
+          const num = Number(s);
+          return Number.isFinite(num) ? num : null;
+        };
+
+  const uid =
+    typeof global.uid === "function"
+      ? global.uid
+      : function uidFallback(prefijo = "id") {
+          return `${prefijo}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        };
+
+  const hoyISO =
+    typeof global.hoyISO === "function"
+      ? global.hoyISO
+      : function hoyISOFallback() {
+          return new Date().toISOString().slice(0, 10);
+        };
+
+  const ahoraISO = function ahoraISOFallback() {
+    if (typeof global.formatearFechaHoraVivo === "function") {
+      return global.formatearFechaHoraVivo();
     }
-  ],
-  unidadesCompraCatalogo: ["Paño", "Piezas", "Caja"],
-  unidadesVentaCatalogo: ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"],
-  proveedores: [],
-  clientes: [],
-  compras: [],
-  ventas: [],
-  gastos: [],
-  mermas: [],
-  reclamos: [],
-  vehiculos: [],
-  mensajes: []
-};
+    return new Date().toISOString().replace("T", " ").slice(0, 19);
+  };
 
-let _fotoCompraDataUrl = "";
-let _actividadEnfocadaId = "";
-let _destinoRutaActivo = null;
-let _rubroEditandoNombre = "";
-let _unidadesCompraTemporales = [];
-let _unidadesVentaTemporales = [];
-let _mapaLeaflet = null;
-let _capaMarcadores = null;
-let _lineaRuta = null;
-
-function uid(pref = "id") {
-  return `${pref}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
-function hoyISO() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function ahoraTexto() {
-  const d = new Date();
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yyyy = d.getFullYear();
-  const hora = d.toLocaleTimeString("es-VE", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
-  });
-  return `${dd}/${mm}/${yyyy}, ${hora}`;
-}
-
-function ahoraAeropuerto() {
-  const d = new Date();
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yyyy = String(d.getFullYear()).padStart(4, "0");
-  const hh = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return `${dd}:${mm}:${yyyy}: ${hh}:${min}`;
-}
-
-function tickRelojEnVivo() {
-  const txtAero = ahoraAeropuerto();
-  const inp = document.getElementById("cmp-time");
-  const inpVta = document.getElementById("vta-time");
-  if (inp) inp.value = txtAero;
-  if (inpVta) inpVta.value = txtAero;
-}
-
-function fmtNum(n, dec = 2) {
-  const num = Number(n) || 0;
-  return num.toLocaleString("es-VE", {
-    minimumFractionDigits: dec,
-    maximumFractionDigits: dec
-  });
-}
-
-function fmtUSD(n) {
-  const num = Number(n) || 0;
-  return `$${fmtNum(num, 2)}`;
-}
-
-function esUnidadProhibida(nombreUnidad) {
-  return String(nombreUnidad || "").trim().toLowerCase() === "unidad";
-}
-
-function normalizarListaUnidades(arr) {
-  const salida = [];
-  (Array.isArray(arr) ? arr : []).forEach((u) => {
-    const limpio = String(u || "").trim();
-    if (!limpio || esUnidadProhibida(limpio)) return;
-    if (!salida.some((x) => x.toLowerCase() === limpio.toLowerCase())) {
-      salida.push(limpio);
+  function parsearListaOJson(valor) {
+    if (Array.isArray(valor)) {
+      return valor.map((item) => String(item).trim()).filter(Boolean);
     }
-  });
-  return salida;
-}
+    if (valor === null || valor === undefined) return [];
+    const raw = String(valor).trim();
+    if (!raw) return [];
 
-function getNombresRubrosMercancia() {
-  return (window.AppState.catalogoMercancia || [])
-    .map((r) => String(r.nombre || "").trim())
-    .filter(Boolean);
-}
-
-function leerColaPendiente() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_QUEUE);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr : [];
-  } catch (_) {
-    return [];
-  }
-}
-
-function guardarColaPendiente(cola) {
-  try {
-    localStorage.setItem(STORAGE_KEY_QUEUE, JSON.stringify(cola));
-  } catch (_) {}
-  actualizarBadgesRed();
-}
-
-function encolarOperacionOffline(operacion) {
-  const cola = leerColaPendiente();
-  cola.push({
-    ...operacion,
-    encoladoEn: new Date().toISOString()
-  });
-  guardarColaPendiente(cola);
-}
-
-function actualizarBadgesRed() {
-  const online = navigator.onLine;
-  const badgeRed = document.getElementById("estado-conexion-badge");
-  const badgeCola = document.getElementById("estado-cola-badge");
-  const cola = leerColaPendiente();
-
-  if (badgeRed) {
-    badgeRed.textContent = online ? "En línea" : "Sin señal (Offline)";
-    badgeRed.className = `semaforo ${online ? "semaforo-verde" : "semaforo-amarillo"}`;
-  }
-  if (badgeCola) {
-    badgeCola.textContent = `Pendientes: ${cola.length}`;
-  }
-}
-
-function guardarRespaldoSeguro() {
-  try {
-    const tieneDatos =
-      (AppState.compras && AppState.compras.length > 0) ||
-      (AppState.ventas && AppState.ventas.length > 0) ||
-      (AppState.proveedores && AppState.proveedores.length > 0) ||
-      (AppState.clientes && AppState.clientes.length > 0) ||
-      (AppState.gastos && AppState.gastos.length > 0) ||
-      (AppState.catalogoMercancia && AppState.catalogoMercancia.length > 0);
-    if (tieneDatos) {
-      localStorage.setItem(STORAGE_KEY_BACKUP, JSON.stringify(window.AppState));
-    }
-  } catch (_) {}
-}
-
-function rescatarRespaldoSiEstaVacio() {
-  const vacio =
-    (!AppState.compras || AppState.compras.length === 0) &&
-    (!AppState.ventas || AppState.ventas.length === 0) &&
-    (!AppState.proveedores || AppState.proveedores.length === 0) &&
-    (!AppState.clientes || AppState.clientes.length === 0);
-
-  if (!vacio) return;
-
-  try {
-    const rawBackup = localStorage.getItem(STORAGE_KEY_BACKUP);
-    if (!rawBackup) return;
-    const bak = JSON.parse(rawBackup);
-    if (bak && typeof bak === "object") {
-      [
-        "compras",
-        "ventas",
-        "proveedores",
-        "clientes",
-        "gastos",
-        "reclamos",
-        "vehiculos",
-        "mensajes",
-        "mermas",
-        "catalogoMercancia"
-      ].forEach((k) => {
-        if (Array.isArray(bak[k]) && bak[k].length > 0) {
-          AppState[k] = bak[k];
+    if ((raw.startsWith("[") && raw.endsWith("]")) || (raw.startsWith("{") && raw.endsWith("}"))) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.map((item) => String(item).trim()).filter(Boolean);
         }
-      });
-      saveState();
-    }
-  } catch (_) {}
-}
-
-function saveState() {
-  try {
-    localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(window.AppState));
-    guardarRespaldoSeguro();
-  } catch (_) {}
-}
-
-function cargarStateLocal() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_STATE);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") {
-      window.AppState = { ...window.AppState, ...parsed };
-    }
-  } catch (_) {}
-}
-
-function eliminarBotonesMasProhibidos() {
-  document.getElementById("btn-cmp-add-unidad")?.remove();
-  document.getElementById("btn-vta-add-unidad")?.remove();
-}
-
-function asegurarCatalogosBase() {
-  const s = window.AppState;
-  if (!s || typeof s !== "object") return;
-
-  s.pinAcceso = s.pinAcceso || "1234";
-  s.tasaCambio = Number(s.tasaCambio) > 0 ? Number(s.tasaCambio) : 48.5;
-  s.coords = s.coords || { lat: 9.9115, lng: -67.3536 };
-
-  if (!Array.isArray(s.catalogoMercancia) || s.catalogoMercancia.length === 0) {
-    s.catalogoMercancia = [
-      {
-        nombre: "Queso Duro Llanero",
-        unidadesCompra: ["Paño", "Piezas"],
-        unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-        permiteDetallado: true
-      },
-      {
-        nombre: "Queso Arepero",
-        unidadesCompra: ["Paño", "Piezas"],
-        unidadesVenta: ["Paño", "Piezas", "kg detallados"],
-        permiteDetallado: true
-      }
-    ];
-  }
-
-  s.unidadesCompraCatalogo = normalizarListaUnidades(
-    s.unidadesCompraCatalogo && s.unidadesCompraCatalogo.length
-      ? s.unidadesCompraCatalogo
-      : ["Paño", "Piezas", "Caja"]
-  );
-
-  s.unidadesVentaCatalogo = normalizarListaUnidades(
-    s.unidadesVentaCatalogo && s.unidadesVentaCatalogo.length
-      ? s.unidadesVentaCatalogo
-      : ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"]
-  );
-
-  s.proveedores = Array.isArray(s.proveedores) ? s.proveedores : [];
-  s.clientes = Array.isArray(s.clientes) ? s.clientes : [];
-  s.compras = Array.isArray(s.compras) ? s.compras : [];
-  s.ventas = Array.isArray(s.ventas) ? s.ventas : [];
-  s.gastos = Array.isArray(s.gastos) ? s.gastos : [];
-  s.mermas = Array.isArray(s.mermas) ? s.mermas : [];
-  s.reclamos = Array.isArray(s.reclamos) ? s.reclamos : [];
-  s.vehiculos = Array.isArray(s.vehiculos) ? s.vehiculos : [];
-  s.mensajes = Array.isArray(s.mensajes) ? s.mensajes : [];
-}
-
-window.obtenerProductosDisponiblesParaCliente = function obtenerProductosDisponiblesParaCliente() {
-  const desdeCompras = (AppState.compras || []).map((c) => c.producto).filter(Boolean);
-  const desdeCatalogo = getNombresRubrosMercancia();
-  return Array.from(new Set([...desdeCompras, ...desdeCatalogo]));
-};
-
-function registrarRubroEnCatalogo(nombre, unidadesCompraArr, unidadesVentaArr, permiteDetallado) {
-  const limpio = String(nombre || "").trim();
-  if (!limpio) return;
-  const esQuesoDuro = limpio.toLowerCase() === "queso duro";
-
-  const uCompra = esQuesoDuro
-    ? ["Paño"]
-    : normalizarListaUnidades(unidadesCompraArr).length > 0
-      ? normalizarListaUnidades(unidadesCompraArr)
-      : ["Paño"];
-
-  const uVentaCombinada = normalizarListaUnidades([
-    ...(Array.isArray(unidadesVentaArr) ? unidadesVentaArr : []),
-    ...(esQuesoDuro ? [] : uCompra)
-  ]);
-
-  const uVenta =
-    uVentaCombinada.length > 0 ? uVentaCombinada : ["Paño", "kg detallados"];
-
-  AppState.unidadesCompraCatalogo = normalizarListaUnidades([
-    ...(AppState.unidadesCompraCatalogo || []),
-    ...uCompra
-  ]);
-
-  AppState.unidadesVentaCatalogo = normalizarListaUnidades([
-    ...(AppState.unidadesVentaCatalogo || []),
-    ...uVenta
-  ]);
-
-  const idx = (AppState.catalogoMercancia || []).findIndex(
-    (r) => String(r.nombre || "").trim().toLowerCase() === limpio.toLowerCase()
-  );
-
-  const detCalculado =
-    typeof permiteDetallado === "boolean"
-      ? permiteDetallado
-      : uVenta.some((u) => u.toLowerCase().includes("kg"));
-
-  const nuevoItem = {
-    nombre: limpio,
-    unidadesCompra: uCompra,
-    unidadesVenta: uVenta,
-    permiteDetallado: detCalculado
-  };
-
-  if (idx !== -1) {
-    AppState.catalogoMercancia[idx] = nuevoItem;
-  } else {
-    AppState.catalogoMercancia.push(nuevoItem);
-  }
-
-  saveState();
-  renderTodo();
-}
-
-function renombrarUnidadEnCatalogo(tipo, nombreAnterior) {
-  const esCompra = tipo === "compra";
-  const anterior = String(nombreAnterior || "").trim();
-  if (!anterior) return;
-
-  const nuevoNombre = prompt(
-    `Editar nombre de la unidad de ${esCompra ? "compra" : "venta"}:`,
-    anterior
-  );
-  if (nuevoNombre === null) return;
-  const limpio = String(nuevoNombre || "").trim();
-  if (!limpio || limpio.toLowerCase() === anterior.toLowerCase()) return;
-
-  if (esUnidadProhibida(limpio)) {
-    alert('No se permite el término "Unidad". Especifique el tipo concreto (ej. Saco, Guacal, Piezas, Caja).');
-    return;
-  }
-
-  if (esCompra) {
-    AppState.unidadesCompraCatalogo = normalizarListaUnidades(
-      (AppState.unidadesCompraCatalogo || []).map((u) =>
-        String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
-      )
-    );
-    _unidadesCompraTemporales = normalizarListaUnidades(
-      _unidadesCompraTemporales.map((u) =>
-        String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
-      )
-    );
-    (AppState.catalogoMercancia || []).forEach((r) => {
-      if (Array.isArray(r.unidadesCompra)) {
-        r.unidadesCompra = normalizarListaUnidades(
-          r.unidadesCompra.map((u) =>
-            String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
-          )
-        );
-      }
-    });
-    (AppState.compras || []).forEach((c) => {
-      if (String(c.unidad || "").toLowerCase() === anterior.toLowerCase()) {
-        c.unidad = limpio;
-      }
-    });
-  } else {
-    AppState.unidadesVentaCatalogo = normalizarListaUnidades(
-      (AppState.unidadesVentaCatalogo || []).map((u) =>
-        String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
-      )
-    );
-    _unidadesVentaTemporales = normalizarListaUnidades(
-      _unidadesVentaTemporales.map((u) =>
-        String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
-      )
-    );
-    (AppState.catalogoMercancia || []).forEach((r) => {
-      if (Array.isArray(r.unidadesVenta)) {
-        r.unidadesVenta = normalizarListaUnidades(
-          r.unidadesVenta.map((u) =>
-            String(u).toLowerCase() === anterior.toLowerCase() ? limpio : u
-          )
-        );
-      }
-    });
-    (AppState.ventas || []).forEach((v) => {
-      if (String(v.unidad || "").toLowerCase() === anterior.toLowerCase()) {
-        v.unidad = limpio;
-      }
-    });
-  }
-
-  saveState();
-  renderTodo();
-  const esQuesoDuro =
-    String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
-  pintarChecksModalRubro(esQuesoDuro);
-}
-
-function borrarUnidadDelCatalogo(tipo, nombreUnidad) {
-  const esCompra = tipo === "compra";
-  const limpio = String(nombreUnidad || "").trim();
-  if (!limpio) return;
-
-  if (!confirm(`¿Borrar la unidad "${limpio}" del catálogo de ${esCompra ? "compra" : "venta"}?`)) {
-    return;
-  }
-
-  if (esCompra) {
-    AppState.unidadesCompraCatalogo = (AppState.unidadesCompraCatalogo || []).filter(
-      (u) => String(u).toLowerCase() !== limpio.toLowerCase()
-    );
-    _unidadesCompraTemporales = _unidadesCompraTemporales.filter(
-      (u) => String(u).toLowerCase() !== limpio.toLowerCase()
-    );
-    (AppState.catalogoMercancia || []).forEach((r) => {
-      if (Array.isArray(r.unidadesCompra)) {
-        r.unidadesCompra = r.unidadesCompra.filter(
-          (u) => String(u).toLowerCase() !== limpio.toLowerCase()
-        );
-      }
-    });
-  } else {
-    AppState.unidadesVentaCatalogo = (AppState.unidadesVentaCatalogo || []).filter(
-      (u) => String(u).toLowerCase() !== limpio.toLowerCase()
-    );
-    _unidadesVentaTemporales = _unidadesVentaTemporales.filter(
-      (u) => String(u).toLowerCase() !== limpio.toLowerCase()
-    );
-    (AppState.catalogoMercancia || []).forEach((r) => {
-      if (Array.isArray(r.unidadesVenta)) {
-        r.unidadesVenta = r.unidadesVenta.filter(
-          (u) => String(u).toLowerCase() !== limpio.toLowerCase()
-        );
-      }
-    });
-  }
-
-  saveState();
-  renderTodo();
-  const esQuesoDuro =
-    String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
-  pintarChecksModalRubro(esQuesoDuro);
-}
-
-function pintarChecksModalRubro(esQuesoDuro = false) {
-  const contCompra = document.getElementById("rubro-checks-compra");
-  const contVenta = document.getElementById("rubro-checks-venta");
-  if (!contCompra || !contVenta) return;
-
-  const catalogoCompra = normalizarListaUnidades(
-    AppState.unidadesCompraCatalogo || ["Paño", "Piezas", "Caja"]
-  );
-  const catalogoVenta = normalizarListaUnidades(
-    AppState.unidadesVentaCatalogo || ["Paño", "Piezas", "kg detallados", "Cartón", "Unidades"]
-  );
-
-  const compraValida = normalizarListaUnidades(_unidadesCompraTemporales);
-  const ventaValida = normalizarListaUnidades(_unidadesVentaTemporales);
-
-  const compraParaVenta = esQuesoDuro
-    ? compraValida.filter((u) => u.toLowerCase() !== "paño")
-    : compraValida;
-
-  const opcionesCompra = esQuesoDuro
-    ? ["Paño"]
-    : normalizarListaUnidades([...catalogoCompra, ...compraValida]);
-
-  const opcionesVenta = normalizarListaUnidades([
-    ...catalogoVenta,
-    ...compraParaVenta,
-    ...ventaValida
-  ]);
-
-  contCompra.innerHTML = "";
-  opcionesCompra.forEach((u) => {
-    const lbl = document.createElement("label");
-    lbl.className = "check-pill";
-
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.value = u;
-    cb.checked = esQuesoDuro
-      ? u.toLowerCase() === "paño"
-      : compraValida.some((x) => x.toLowerCase() === u.toLowerCase());
-    cb.disabled = esQuesoDuro;
-
-    cb.addEventListener("change", () => {
-      if (cb.checked) {
-        _unidadesCompraTemporales = normalizarListaUnidades([..._unidadesCompraTemporales, u]);
-        AppState.unidadesVentaCatalogo = normalizarListaUnidades([
-          ...(AppState.unidadesVentaCatalogo || []),
-          u
-        ]);
-        _unidadesVentaTemporales = normalizarListaUnidades([..._unidadesVentaTemporales, u]);
-      } else {
-        _unidadesCompraTemporales = _unidadesCompraTemporales.filter(
-          (x) => x.toLowerCase() !== u.toLowerCase()
-        );
-      }
-      pintarChecksModalRubro(esQuesoDuro);
-    });
-
-    const sp = document.createElement("span");
-    sp.textContent = u;
-    lbl.append(cb, sp);
-
-    if (!esQuesoDuro) {
-      const btnEdit = document.createElement("button");
-      btnEdit.type = "button";
-      btnEdit.className = "check-pill-accion";
-      btnEdit.title = `Editar unidad "${u}"`;
-      btnEdit.textContent = "✎";
-      btnEdit.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        renombrarUnidadEnCatalogo("compra", u);
-      });
-
-      const btnDel = document.createElement("button");
-      btnDel.type = "button";
-      btnDel.className = "check-pill-accion check-pill-borrar";
-      btnDel.title = `Borrar unidad "${u}"`;
-      btnDel.textContent = "×";
-      btnDel.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        borrarUnidadDelCatalogo("compra", u);
-      });
-
-      lbl.append(btnEdit, btnDel);
-    }
-
-    contCompra.appendChild(lbl);
-  });
-
-  contVenta.innerHTML = "";
-  opcionesVenta.forEach((u) => {
-    const lbl = document.createElement("label");
-    lbl.className = "check-pill";
-
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.value = u;
-    cb.checked =
-      ventaValida.some((x) => x.toLowerCase() === u.toLowerCase()) ||
-      (!esQuesoDuro && compraValida.some((x) => x.toLowerCase() === u.toLowerCase()));
-
-    cb.addEventListener("change", () => {
-      if (cb.checked) {
-        _unidadesVentaTemporales = normalizarListaUnidades([..._unidadesVentaTemporales, u]);
-      } else {
-        _unidadesVentaTemporales = _unidadesVentaTemporales.filter(
-          (x) => x.toLowerCase() !== u.toLowerCase()
-        );
-      }
-    });
-
-    const sp = document.createElement("span");
-    sp.textContent = u;
-    lbl.append(cb, sp);
-
-    const btnEdit = document.createElement("button");
-    btnEdit.type = "button";
-    btnEdit.className = "check-pill-accion";
-    btnEdit.title = `Editar unidad "${u}"`;
-    btnEdit.textContent = "✎";
-    btnEdit.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      renombrarUnidadEnCatalogo("venta", u);
-    });
-
-    const btnDel = document.createElement("button");
-    btnDel.type = "button";
-    btnDel.className = "check-pill-accion check-pill-borrar";
-    btnDel.title = `Borrar unidad "${u}"`;
-    btnDel.textContent = "×";
-    btnDel.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      borrarUnidadDelCatalogo("venta", u);
-    });
-
-    lbl.append(btnEdit, btnDel);
-    contVenta.appendChild(lbl);
-  });
-}
-
-function agregarUnidadEscritaEnModal(tipo) {
-  const esCompra = tipo === "compra";
-  const inputId = esCompra ? "rubro-nueva-unidad-compra" : "rubro-nueva-unidad-venta";
-  const inp = document.getElementById(inputId);
-  if (!inp) return;
-
-  const candidatos = String(inp.value || "")
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean);
-
-  if (!candidatos.length) return;
-
-  if (candidatos.some((u) => esUnidadProhibida(u))) {
-    alert('No se permite el término "Unidad". Especifique el tipo concreto (ej. Saco, Guacal, Piezas, Caja).');
-    return;
-  }
-
-  const nuevas = normalizarListaUnidades(candidatos);
-  const esQuesoDuro =
-    String(document.getElementById("rubro-nombre")?.value || "").trim().toLowerCase() === "queso duro";
-
-  if (esCompra) {
-    AppState.unidadesCompraCatalogo = normalizarListaUnidades([
-      ...(AppState.unidadesCompraCatalogo || []),
-      ...nuevas
-    ]);
-    if (!esQuesoDuro) {
-      _unidadesCompraTemporales = normalizarListaUnidades([..._unidadesCompraTemporales, ...nuevas]);
-    }
-    AppState.unidadesVentaCatalogo = normalizarListaUnidades([
-      ...(AppState.unidadesVentaCatalogo || []),
-      ...nuevas
-    ]);
-    _unidadesVentaTemporales = normalizarListaUnidades([..._unidadesVentaTemporales, ...nuevas]);
-  } else {
-    AppState.unidadesVentaCatalogo = normalizarListaUnidades([
-      ...(AppState.unidadesVentaCatalogo || []),
-      ...nuevas
-    ]);
-    _unidadesVentaTemporales = normalizarListaUnidades([..._unidadesVentaTemporales, ...nuevas]);
-  }
-
-  inp.value = "";
-  pintarChecksModalRubro(esQuesoDuro);
-  inp.focus();
-}
-
-window.abrirModalNuevoRubro = function abrirModalNuevoRubro() {
-  _rubroEditandoNombre = "";
-  _unidadesCompraTemporales = ["Paño", "Piezas"];
-  _unidadesVentaTemporales = ["Paño", "Piezas", "kg detallados"];
-
-  const modal = document.getElementById("modal-rubro");
-  const titulo = document.getElementById("modal-rubro-titulo");
-  const inpNombre = document.getElementById("rubro-nombre");
-  const inpUniCmp = document.getElementById("rubro-nueva-unidad-compra");
-  const inpUniVta = document.getElementById("rubro-nueva-unidad-venta");
-
-  if (titulo) titulo.textContent = "Nuevo Rubro";
-  if (inpNombre) inpNombre.value = "";
-  if (inpUniCmp) inpUniCmp.value = "";
-  if (inpUniVta) inpUniVta.value = "";
-
-  pintarChecksModalRubro(false);
-  modal?.classList.add("open");
-  inpNombre?.focus();
-};
-
-window.editarRubroCatalogo = function editarRubroCatalogo(nombreActual) {
-  const item = (AppState.catalogoMercancia || []).find(
-    (r) => String(r.nombre || "").trim().toLowerCase() === String(nombreActual || "").trim().toLowerCase()
-  );
-  if (!item) return;
-
-  _rubroEditandoNombre = item.nombre;
-  const esQuesoDuro = String(item.nombre || "").trim().toLowerCase() === "queso duro";
-  _unidadesCompraTemporales = esQuesoDuro
-    ? ["Paño"]
-    : normalizarListaUnidades(item.unidadesCompra || ["Paño"]);
-  _unidadesVentaTemporales = normalizarListaUnidades(item.unidadesVenta || ["Paño", "kg detallados"]);
-
-  const modal = document.getElementById("modal-rubro");
-  const titulo = document.getElementById("modal-rubro-titulo");
-  const inpNombre = document.getElementById("rubro-nombre");
-  const inpUniCmp = document.getElementById("rubro-nueva-unidad-compra");
-  const inpUniVta = document.getElementById("rubro-nueva-unidad-venta");
-
-  if (titulo) titulo.textContent = `Editar Rubro · ${item.nombre}`;
-  if (inpNombre) inpNombre.value = item.nombre;
-  if (inpUniCmp) inpUniCmp.value = "";
-  if (inpUniVta) inpUniVta.value = "";
-
-  pintarChecksModalRubro(esQuesoDuro);
-  modal?.classList.add("open");
-};
-
-window.eliminarRubroCatalogo = function eliminarRubroCatalogo(nombreRubro) {
-  const limpio = String(nombreRubro || "").trim();
-  if (!limpio) return;
-  if (!confirm(`¿Eliminar el rubro "${limpio}" del catálogo?`)) return;
-
-  AppState.catalogoMercancia = (AppState.catalogoMercancia || []).filter(
-    (r) => String(r.nombre || "").trim().toLowerCase() !== limpio.toLowerCase()
-  );
-
-  saveState();
-  renderTodo();
-};
-
-function renderChecklistRubros(containerId, seleccionados = []) {
-  const cont = document.getElementById(containerId);
-  if (!cont) return;
-  cont.innerHTML = "";
-  const rubros = getNombresRubrosMercancia();
-
-  rubros.forEach((rubro) => {
-    const label = document.createElement("label");
-    label.className = "check-pill";
-
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.value = rubro;
-    cb.checked = seleccionados.includes(rubro);
-
-    const span = document.createElement("span");
-    span.textContent = rubro;
-
-    label.appendChild(cb);
-    label.appendChild(span);
-    cont.appendChild(label);
-  });
-}
-
-window.renderMercancia = function renderMercancia() {
-  eliminarBotonesMasProhibidos();
-  renderChecklistRubros("prov-productos-checklist");
-  renderChecklistRubros("cli-productos-checklist");
-
-  const tbody = document.getElementById("mercancia-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  (AppState.catalogoMercancia || []).forEach((item) => {
-    const esQuesoDuro = String(item.nombre || "").trim().toLowerCase() === "queso duro";
-    const uCompra = esQuesoDuro
-      ? ["Paño"]
-      : normalizarListaUnidades(item.unidadesCompra || ["Paño"]);
-    const uVenta = normalizarListaUnidades([
-      ...(item.unidadesVenta || ["Paño", "kg detallados"]),
-      ...(esQuesoDuro ? [] : uCompra)
-    ]);
-    const det =
-      typeof item.permiteDetallado === "boolean"
-        ? item.permiteDetallado
-        : uVenta.some((u) => u.toLowerCase().includes("kg"));
-
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${item.nombre}</strong></td>
-      <td>${uCompra.join(", ")}</td>
-      <td>${uVenta.join(", ")}</td>
-      <td>${det ? "Sí" : "No"}</td>
-      <td style="white-space:nowrap;">
-        <button type="button" class="btn-secondary-outline btn-edit-rubro">Editar</button>
-        <button type="button" class="btn-danger-outline btn-del-rubro">Eliminar</button>
-      </td>
-    `;
-    tr.querySelector(".btn-edit-rubro")?.addEventListener("click", () => {
-      window.editarRubroCatalogo(item.nombre);
-    });
-    tr.querySelector(".btn-del-rubro")?.addEventListener("click", () => {
-      window.eliminarRubroCatalogo(item.nombre);
-    });
-    tbody.appendChild(tr);
-  });
-};
-
-window.renderProveedores = function renderProveedores() {
-  const tbody = document.getElementById("proveedores-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  (AppState.proveedores || []).forEach((p) => {
-    const prods = Array.isArray(p.productos) && p.productos.length > 0 ? p.productos.join(", ") : "Todos";
-    const tr = document.createElement("tr");
-    tr.title = `Proveedor: ${p.nombreTienda} · Tel: ${p.telefono || "—"} · Rubros: ${prods}`;
-    tr.innerHTML = `
-      <td><strong>${p.nombreTienda}</strong></td>
-      <td>${p.telefono || "—"}</td>
-      <td>${prods}</td>
-      <td style="white-space:nowrap;">
-        <button type="button" class="btn-secondary-outline btn-det-prov">Detalles</button>
-        <button type="button" class="btn-secondary-outline btn-ruta-prov">Ruta GPS</button>
-        <button type="button" class="btn-danger-outline btn-del-prov">Eliminar</button>
-      </td>
-    `;
-    tr.querySelector(".btn-det-prov")?.addEventListener("click", () => {
-      window.abrirDetalleActividad("proveedor", p.id);
-    });
-    tr.querySelector(".btn-ruta-prov")?.addEventListener("click", () => {
-      window.trazarRutaDesdeMediador({
-        titulo: `Proveedor: ${p.nombreTienda}`,
-        lat: Number(p.lat),
-        lng: Number(p.lng)
-      });
-    });
-    tr.querySelector(".btn-del-prov")?.addEventListener("click", () => {
-      if (!confirm(`¿Eliminar proveedor "${p.nombreTienda}"?`)) return;
-      AppState.proveedores = AppState.proveedores.filter((x) => x.id !== p.id);
-      saveState();
-      renderTodo();
-    });
-    tbody.appendChild(tr);
-  });
-};
-
-window.renderClientes = function renderClientes() {
-  const tbody = document.getElementById("clientes-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  (AppState.clientes || []).forEach((c) => {
-    const prods = Array.isArray(c.productos) && c.productos.length > 0 ? c.productos.join(", ") : "Todos";
-    const tr = document.createElement("tr");
-    tr.title = `Comprador: ${c.nombreApellidos} · CI/RIF: ${c.cedula || "—"} · Tel: ${c.telefono || "—"}`;
-    tr.innerHTML = `
-      <td><strong>${c.nombreApellidos}</strong></td>
-      <td>${c.cedula || "—"}</td>
-      <td>${c.telefono || "—"}</td>
-      <td>${prods}</td>
-      <td style="white-space:nowrap;">
-        <button type="button" class="btn-secondary-outline btn-det-cli">Detalles</button>
-        <button type="button" class="btn-secondary-outline btn-ruta-cli">Ruta GPS</button>
-        <button type="button" class="btn-danger-outline btn-del-cli">Eliminar</button>
-      </td>
-    `;
-    tr.querySelector(".btn-det-cli")?.addEventListener("click", () => {
-      window.abrirDetalleActividad("cliente", c.id);
-    });
-    tr.querySelector(".btn-ruta-cli")?.addEventListener("click", () => {
-      window.trazarRutaDesdeMediador({
-        titulo: `Comprador: ${c.nombreApellidos}`,
-        lat: Number(c.lat),
-        lng: Number(c.lng)
-      });
-    });
-    tr.querySelector(".btn-del-cli")?.addEventListener("click", () => {
-      if (!confirm(`¿Eliminar cliente "${c.nombreApellidos}"?`)) return;
-      AppState.clientes = AppState.clientes.filter((x) => x.id !== c.id);
-      saveState();
-      renderTodo();
-    });
-    tbody.appendChild(tr);
-  });
-};
-
-function calcularCompraEnVivo() {
-  const cantidad = Number(document.getElementById("cmp-cantidad")?.value || 0);
-  const kgPorUnidad = Number(document.getElementById("cmp-kg-unidad")?.value || 0);
-  const precioUnidad = Number(document.getElementById("cmp-precio-unidad")?.value || 0);
-
-  const cantOk = Number.isFinite(cantidad) && cantidad > 0 ? cantidad : 0;
-  const kgUnitOk = Number.isFinite(kgPorUnidad) && kgPorUnidad > 0 ? kgPorUnidad : 0;
-  const precioOk = Number.isFinite(precioUnidad) && precioUnidad > 0 ? precioUnidad : 0;
-
-  const pesoTotalKg = kgUnitOk > 0 ? cantOk * kgUnitOk : cantOk;
-  const totalCompraUsd = pesoTotalKg * precioOk;
-
-  const pesoEl = document.getElementById("cmp-peso-display");
-  const totalEl = document.getElementById("cmp-total-display");
-
-  if (pesoEl) pesoEl.textContent = `${fmtNum(pesoTotalKg, 2)} kg`;
-  if (totalEl) totalEl.textContent = fmtUSD(totalCompraUsd);
-
-  return { cantidad: cantOk, kgPorUnidad: kgUnitOk, pesoTotalKg, precioUnidad: precioOk, totalCompraUsd };
-}
-
-function refrescarSelectsCompraVenta() {
-  const selProv = document.getElementById("cmp-proveedor");
-  const selProd = document.getElementById("cmp-producto");
-  const selUni = document.getElementById("cmp-unidad");
-  const selCliVta = document.getElementById("vta-cliente");
-  const selProdVta = document.getElementById("vta-producto");
-  const selUniVta = document.getElementById("vta-unidad");
-  const selCliRec = document.getElementById("rec-cliente");
-
-  const provs = AppState.proveedores || [];
-  if (selProv) {
-    const prev = selProv.value;
-    selProv.innerHTML = provs.length
-      ? provs.map((p) => `<option value="${p.id}">${p.nombreTienda}</option>`).join("")
-      : `<option value="">Proveedor general</option>`;
-    if (prev && Array.from(selProv.options).some((o) => o.value === prev)) selProv.value = prev;
-  }
-
-  if (selProd) {
-    const prev = selProd.value;
-    const rubros = getNombresRubrosMercancia();
-    selProd.innerHTML = rubros.map((r) => `<option value="${r}">${r}</option>`).join("");
-    if (prev && rubros.includes(prev)) {
-      selProd.value = prev;
-    } else if (rubros.includes("Queso Arepero")) {
-      selProd.value = "Queso Arepero";
-    }
-  }
-
-  if (selUni) {
-    const prev = selUni.value;
-    const prodActual = selProd?.value || "";
-    const itemRubro = (AppState.catalogoMercancia || []).find(
-      (r) => String(r.nombre || "").toLowerCase() === prodActual.toLowerCase()
-    );
-    const unidades =
-      Array.isArray(itemRubro?.unidadesCompra) && itemRubro.unidadesCompra.length
-        ? normalizarListaUnidades(itemRubro.unidadesCompra)
-        : AppState.unidadesCompraCatalogo || ["Paño", "Piezas"];
-    selUni.innerHTML = unidades.map((u) => `<option value="${u}">${u}</option>`).join("");
-    if (prev && unidades.includes(prev)) {
-      selUni.value = prev;
-    } else if (unidades.includes("Piezas")) {
-      selUni.value = "Piezas";
-    }
-  }
-
-  const clientes = AppState.clientes || [];
-  [selCliVta, selCliRec].forEach((sel) => {
-    if (!sel) return;
-    const prev = sel.value;
-    sel.innerHTML = clientes.length
-      ? clientes.map((c) => `<option value="${c.id}">${c.nombreApellidos}</option>`).join("")
-      : `<option value="">Cliente general</option>`;
-    if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
-  });
-
-  if (selProdVta) {
-    const prev = selProdVta.value;
-    const disponibles = window.obtenerProductosDisponiblesParaCliente();
-    selProdVta.innerHTML = disponibles.map((p) => `<option value="${p}">${p}</option>`).join("");
-    if (prev && disponibles.includes(prev)) selProdVta.value = prev;
-  }
-
-  if (selUniVta) {
-    const prev = selUniVta.value;
-    const prodVtaActual = selProdVta?.value || "";
-    const itemRubroVta = (AppState.catalogoMercancia || []).find(
-      (r) => String(r.nombre || "").toLowerCase() === prodVtaActual.toLowerCase()
-    );
-    const unidadesVta = normalizarListaUnidades([
-      ...(itemRubroVta?.unidadesVenta || AppState.unidadesVentaCatalogo || ["Paño", "Piezas", "kg detallados"]),
-      ...(itemRubroVta?.unidadesCompra || [])
-    ]);
-    selUniVta.innerHTML = unidadesVta.map((u) => `<option value="${u}">${u}</option>`).join("");
-    if (prev && unidadesVta.includes(prev)) {
-      selUniVta.value = prev;
-    } else if (unidadesVta.includes("kg detallados")) {
-      selUniVta.value = "kg detallados";
-    }
-  }
-
-  const provUno = document.getElementById("mapa-prov-uno");
-  const provAlgunos = document.getElementById("mapa-prov-algunos");
-  const cliUno = document.getElementById("mapa-cli-uno");
-  const cliAlgunos = document.getElementById("mapa-cli-algunos");
-
-  if (provUno) {
-    const prev = provUno.value;
-    provUno.innerHTML = provs.map((p) => `<option value="${p.id}">${p.nombreTienda}</option>`).join("");
-    if (prev && Array.from(provUno.options).some((o) => o.value === prev)) provUno.value = prev;
-  }
-  if (provAlgunos) {
-    const prevSel = Array.from(provAlgunos.selectedOptions || []).map((o) => o.value);
-    provAlgunos.innerHTML = provs.map((p) => `<option value="${p.id}">${p.nombreTienda}</option>`).join("");
-    Array.from(provAlgunos.options).forEach((o) => {
-      o.selected = prevSel.includes(o.value);
-    });
-  }
-  if (cliUno) {
-    const prev = cliUno.value;
-    cliUno.innerHTML = clientes.map((c) => `<option value="${c.id}">${c.nombreApellidos}</option>`).join("");
-    if (prev && Array.from(cliUno.options).some((o) => o.value === prev)) cliUno.value = prev;
-  }
-  if (cliAlgunos) {
-    const prevSel = Array.from(cliAlgunos.selectedOptions || []).map((o) => o.value);
-    cliAlgunos.innerHTML = clientes.map((c) => `<option value="${c.id}">${c.nombreApellidos}</option>`).join("");
-    Array.from(cliAlgunos.options).forEach((o) => {
-      o.selected = prevSel.includes(o.value);
-    });
-  }
-}
-
-function capturarGeolocalizacionActual(timeoutMs = 6000) {
-  return new Promise((resolve) => {
-    const base = AppState.mediadorCoords || AppState.coords || { lat: 9.9115, lng: -67.3536 };
-    const fallback = {
-      lat: Number(base.lat) || 9.9115,
-      lng: Number(base.lng) || -67.3536,
-      zona: `${Number(base.lat || 9.9115).toFixed(4)}, ${Number(base.lng || -67.3536).toFixed(4)}`
-    };
-
-    if (!navigator.geolocation) {
-      resolve(fallback);
-      return;
-    }
-
-    let terminado = false;
-    const timer = setTimeout(() => {
-      if (!terminado) {
-        terminado = true;
-        resolve(fallback);
-      }
-    }, timeoutMs);
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        if (terminado) return;
-        terminado = true;
-        clearTimeout(timer);
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        AppState.coords = { lat, lng };
-        AppState.mediadorCoords = { lat, lng };
-        saveState();
-        resolve({
-          lat,
-          lng,
-          zona: `${lat.toFixed(4)}, ${lng.toFixed(4)}`
-        });
-      },
-      () => {
-        if (terminado) return;
-        terminado = true;
-        clearTimeout(timer);
-        resolve(fallback);
-      },
-      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 30000 }
-    );
-  });
-}
-
-function calcularDistanciaKm(lat1, lng1, lat2, lng2) {
-  const R = 6371;
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-window.trazarRutaDesdeMediador = async function trazarRutaDesdeMediador(destino) {
-  if (
-    !destino ||
-    typeof destino.lat !== "number" ||
-    typeof destino.lng !== "number" ||
-    Number.isNaN(destino.lat) ||
-    Number.isNaN(destino.lng)
-  ) {
-    alert("Este registro no tiene coordenadas GPS válidas.");
-    return;
-  }
-
-  const btnMapa = document.querySelector('.nav-btn[data-vista="vista-mapa"]');
-  if (btnMapa && !document.getElementById("vista-mapa")?.classList.contains("active")) {
-    btnMapa.click();
-  }
-
-  const med = await capturarGeolocalizacionActual();
-  _destinoRutaActivo = {
-    titulo: destino.titulo || "Destino",
-    lat: Number(destino.lat),
-    lng: Number(destino.lng)
-  };
-
-  const distKm = calcularDistanciaKm(med.lat, med.lng, _destinoRutaActivo.lat, _destinoRutaActivo.lng);
-  const velocidadPromedioKmH = 38;
-  const minutosEstimados = Math.max(1, Math.round((distKm / velocidadPromedioKmH) * 60));
-
-  const coordsEl = document.getElementById("ruta-mediador-coords");
-  const badgeEl = document.getElementById("ruta-estimacion-badge");
-  const infoEl = document.getElementById("ruta-destino-info");
-
-  if (coordsEl) coordsEl.textContent = `Ubicación mediador: ${med.lat.toFixed(5)}, ${med.lng.toFixed(5)}`;
-  if (badgeEl) badgeEl.textContent = `Distancia: ${fmtNum(distKm, 2)} km · Tiempo: ~${minutosEstimados} min`;
-  if (infoEl) {
-    infoEl.textContent = `Destino: ${_destinoRutaActivo.titulo} (${_destinoRutaActivo.lat.toFixed(5)}, ${_destinoRutaActivo.lng.toFixed(5)}) — Estimado por carretera a ~${velocidadPromedioKmH} km/h.`;
-  }
-
-  actualizarMapaYSubvistas();
-};
-
-window.abrirDetalleActividad = function abrirDetalleActividad(tipo, id) {
-  const modal = document.getElementById("modal-detalle-actividad");
-  const tituloEl = document.getElementById("modal-detalle-titulo");
-  const subEl = document.getElementById("modal-detalle-subtitulo");
-  const cuerpoEl = document.getElementById("modal-detalle-cuerpo");
-  const btnRuta = document.getElementById("btn-modal-trazar-ruta");
-  if (!modal || !cuerpoEl) return;
-
-  let html = "";
-  let destinoRuta = null;
-
-  if (tipo === "compra") {
-    const c = (AppState.compras || []).find((x) => x.id === id);
-    if (!c) return;
-    if (tituloEl) tituloEl.textContent = `Compra · ${c.id}`;
-    if (subEl) subEl.textContent = `${c.time || c.fecha || "—"}`;
-    destinoRuta = { titulo: `Compra ${c.id} (${c.proveedorNombre})`, lat: Number(c.lat), lng: Number(c.lng) };
-    html = `
-      <p><strong>Proveedor:</strong> ${c.proveedorNombre || "Proveedor"}</p>
-      <p><strong>Producto:</strong> ${c.producto || "—"} (${c.unidad || "Piezas"})</p>
-      <p><strong>Cantidad / Peso:</strong> ${fmtNum(c.cantidad, 0)} und · <strong>${fmtNum(c.kgTotales, 2)} kg</strong></p>
-      <p><strong>Precio / Total:</strong> ${fmtUSD(c.precioCompraUsd)} / <strong>${fmtUSD(c.totalUsd)}</strong></p>
-      <p><strong>GeoUbicación:</strong> ${c.ubicacion || `${c.lat}, ${c.lng}`}</p>
-      ${c.fotoDataUrl ? `<p><img src="${c.fotoDataUrl}" alt="Foto compra" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid #e5e7eb;" /></p>` : ""}
-    `;
-  } else if (tipo === "venta") {
-    const v = (AppState.ventas || []).find((x) => x.id === id);
-    if (!v) return;
-    if (tituloEl) tituloEl.textContent = `Venta · ${v.id}`;
-    if (subEl) subEl.textContent = `${v.time || v.fecha || "—"}`;
-    destinoRuta = { titulo: `Venta ${v.id} (${v.clienteNombre})`, lat: Number(v.lat), lng: Number(v.lng) };
-    html = `
-      <p><strong>Comprador / Cliente:</strong> ${v.clienteNombre || "Cliente"}</p>
-      <p><strong>Producto:</strong> ${v.producto || "—"} (${v.unidad || "kg"})</p>
-      <p><strong>Cantidad / Kg:</strong> ${fmtNum(v.kilos, 2)}</p>
-      <p><strong>Total / Resta:</strong> <strong>${fmtUSD(v.totalVentaNetoUsd)}</strong> / ${fmtUSD(v.restaUsd)}</p>
-      <p><strong>GeoUbicación:</strong> ${v.ubicacion || (v.lat && v.lng ? `${v.lat}, ${v.lng}` : "—")}</p>
-    `;
-  } else if (tipo === "proveedor") {
-    const p = (AppState.proveedores || []).find((x) => x.id === id);
-    if (!p) return;
-    if (tituloEl) tituloEl.textContent = `Proveedor · ${p.nombreTienda}`;
-    if (subEl) subEl.textContent = `ID: ${p.id}`;
-    destinoRuta = { titulo: `Proveedor: ${p.nombreTienda}`, lat: Number(p.lat), lng: Number(p.lng) };
-    html = `
-      <p><strong>Nombre:</strong> ${p.nombreTienda}</p>
-      <p><strong>Teléfono:</strong> ${p.telefono || "—"}</p>
-      <p><strong>Rubros:</strong> ${(p.productos || []).join(", ") || "Todos"}</p>
-      <p><strong>Coordenadas:</strong> ${p.lat ?? "—"}, ${p.lng ?? "—"}</p>
-    `;
-  } else if (tipo === "cliente") {
-    const c = (AppState.clientes || []).find((x) => x.id === id);
-    if (!c) return;
-    if (tituloEl) tituloEl.textContent = `Comprador · ${c.nombreApellidos}`;
-    if (subEl) subEl.textContent = `ID: ${c.id}`;
-    destinoRuta = { titulo: `Comprador: ${c.nombreApellidos}`, lat: Number(c.lat), lng: Number(c.lng) };
-    html = `
-      <p><strong>Nombre:</strong> ${c.nombreApellidos}</p>
-      <p><strong>Cédula / RIF:</strong> ${c.cedula || "—"}</p>
-      <p><strong>Teléfono:</strong> ${c.telefono || "—"}</p>
-      <p><strong>Coordenadas:</strong> ${c.lat ?? "—"}, ${c.lng ?? "—"}</p>
-    `;
-  }
-
-  cuerpoEl.innerHTML = html;
-  if (btnRuta) {
-    btnRuta.onclick = () => {
-      modal.classList.remove("open");
-      if (destinoRuta) {
-        window.trazarRutaDesdeMediador(destinoRuta);
-      }
-    };
-  }
-  modal.classList.add("open");
-};
-
-async function enviarOperacionAlBackend(payload) {
-  if (!CONFIG.API_URL || !navigator.onLine) {
-    encolarOperacionOffline(payload);
-    return { queued: true };
-  }
-
-  try {
-    const resp = await fetch(CONFIG.API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        ...payload,
-        id_usuario: CONFIG.MEDIDOR_ID,
-        pin: CONFIG.MEDIDOR_PIN
-      })
-    });
-    if (!resp.ok) throw new Error("HTTP " + resp.status);
-    return { ok: true };
-  } catch (_) {
-    encolarOperacionOffline(payload);
-    return { queued: true };
-  }
-}
-
-async function procesarColaPendiente() {
-  actualizarBadgesRed();
-  if (!navigator.onLine || !CONFIG.API_URL) return;
-
-  const cola = leerColaPendiente();
-  if (!cola.length) return;
-
-  const restantes = [];
-  for (const op of cola) {
-    try {
-      const resp = await fetch(CONFIG.API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          ...op,
-          id_usuario: CONFIG.MEDIDOR_ID,
-          pin: CONFIG.MEDIDOR_PIN
-        })
-      });
-      if (!resp.ok) restantes.push(op);
-    } catch (_) {
-      restantes.push(op);
-    }
-  }
-
-  guardarColaPendiente(restantes);
-  if (restantes.length === 0) {
-    sincronizarDesdeSheets();
-  }
-}
-
-window.enfocarCompraEnMapa = function enfocarCompraEnMapa(idCompra) {
-  _actividadEnfocadaId = String(idCompra || "").trim();
-  const btnMapa = document.querySelector('.nav-btn[data-vista="vista-mapa"]');
-  if (btnMapa && !document.getElementById("vista-mapa")?.classList.contains("active")) {
-    btnMapa.click();
-  }
-  actualizarMapaYSubvistas();
-};
-
-window.renderCompras = function renderCompras() {
-  const tbody = document.getElementById("compras-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  (AppState.compras || []).forEach((c) => {
-    const tr = document.createElement("tr");
-    tr.title = `Compra ${c.id} · ${c.proveedorNombre} · ${c.producto} · ${fmtUSD(c.totalUsd)}`;
-    tr.innerHTML = `
-      <td>
-        <div><strong>${c.time || c.fecha || "—"}</strong></div>
-        <div class="muted">${c.ubicacion || (c.lat && c.lng ? `${c.lat}, ${c.lng}` : "—")}</div>
-      </td>
-      <td>${c.proveedorNombre || "Proveedor"}</td>
-      <td>
-        <div><strong>${c.producto}</strong></div>
-        <div class="muted">${c.id}</div>
-      </td>
-      <td>${c.unidad || "Piezas"} · ${fmtNum(c.cantidad, 0)} und · <strong>${fmtNum(c.kgTotales, 2)} kg</strong></td>
-      <td>${fmtUSD(c.precioCompraUsd)} / <strong>${fmtUSD(c.totalUsd)}</strong></td>
-      <td style="white-space:nowrap;">
-        <button type="button" class="btn-secondary-outline btn-det-cmp">Detalles</button>
-        <button type="button" class="btn-secondary-outline btn-ver-mapa">Ver en Mapa</button>
-        <button type="button" class="btn-danger-outline btn-del-cmp">Eliminar</button>
-      </td>
-    `;
-    tr.querySelector(".btn-det-cmp")?.addEventListener("click", () => {
-      window.abrirDetalleActividad("compra", c.id);
-    });
-    tr.querySelector(".btn-ver-mapa")?.addEventListener("click", () => {
-      window.enfocarCompraEnMapa(c.id);
-    });
-    tr.querySelector(".btn-del-cmp")?.addEventListener("click", () => {
-      if (!confirm(`¿Eliminar compra "${c.id}"?`)) return;
-      AppState.compras = AppState.compras.filter((x) => x.id !== c.id);
-      saveState();
-      renderTodo();
-    });
-    tbody.appendChild(tr);
-  });
-};
-
-window.renderVentas = function renderVentas() {
-  const tbody = document.getElementById("ventas-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  (AppState.ventas || []).forEach((v) => {
-    const tr = document.createElement("tr");
-    tr.title = `Venta ${v.id} · ${v.clienteNombre} · ${v.producto} · ${fmtUSD(v.totalVentaNetoUsd)}`;
-    tr.innerHTML = `
-      <td>
-        <div><strong>${v.time || v.fecha || "—"}</strong></div>
-        <div class="muted">${v.ubicacion || (v.lat && v.lng ? `${v.lat}, ${v.lng}` : "—")}</div>
-      </td>
-      <td>${v.clienteNombre || "Cliente"}</td>
-      <td>
-        <div><strong>${v.producto}</strong></div>
-        <div class="muted">${v.id}</div>
-      </td>
-      <td>${fmtNum(v.kilos, 2)} · ${v.unidad || "kg"}</td>
-      <td><strong>${fmtUSD(v.totalVentaNetoUsd)}</strong></td>
-      <td>${fmtUSD(v.restaUsd)}</td>
-      <td style="white-space:nowrap;">
-        <button type="button" class="btn-secondary-outline btn-det-vta">Detalles</button>
-        <button type="button" class="btn-secondary-outline btn-ver-mapa-vta">Ver en Mapa</button>
-        <button type="button" class="btn-danger-outline btn-del-vta">Eliminar</button>
-      </td>
-    `;
-    tr.querySelector(".btn-det-vta")?.addEventListener("click", () => {
-      window.abrirDetalleActividad("venta", v.id);
-    });
-    tr.querySelector(".btn-ver-mapa-vta")?.addEventListener("click", () => {
-      window.enfocarCompraEnMapa(v.id);
-    });
-    tr.querySelector(".btn-del-vta")?.addEventListener("click", () => {
-      if (!confirm(`¿Eliminar venta "${v.id}"?`)) return;
-      AppState.ventas = AppState.ventas.filter((x) => x.id !== v.id);
-      saveState();
-      renderTodo();
-    });
-    tbody.appendChild(tr);
-  });
-};
-
-window.renderDeposito = function renderDeposito() {
-  const tbody = document.getElementById("deposito-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  const rubros = getNombresRubrosMercancia();
-  rubros.forEach((rubro) => {
-    const comprado = (AppState.compras || [])
-      .filter((c) => String(c.producto || "").toLowerCase() === rubro.toLowerCase())
-      .reduce((acc, c) => acc + (Number(c.kgTotales) || 0), 0);
-
-    const vendido = (AppState.ventas || [])
-      .filter((v) => String(v.producto || "").toLowerCase() === rubro.toLowerCase())
-      .reduce((acc, v) => acc + (Number(v.kilos) || 0), 0);
-
-    const merma = (AppState.mermas || [])
-      .filter((m) => String(m.producto || "").toLowerCase() === rubro.toLowerCase())
-      .reduce((acc, m) => acc + (Number(m.kg) || 0), 0);
-
-    const disponible = comprado - vendido - merma;
-
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${rubro}</strong></td>
-      <td>${fmtNum(comprado, 2)} kg</td>
-      <td>${fmtNum(vendido, 2)} kg</td>
-      <td>${fmtNum(merma, 2)} kg</td>
-      <td><strong>${fmtNum(disponible, 2)} kg</strong></td>
-    `;
-    tbody.appendChild(tr);
-  });
-};
-
-window.renderBalance = function renderBalance() {
-  const totalCompras = (AppState.compras || []).reduce((acc, c) => acc + (Number(c.totalUsd) || 0), 0);
-  const totalVentas = (AppState.ventas || []).reduce((acc, v) => acc + (Number(v.totalVentaNetoUsd) || 0), 0);
-  const totalGastos = (AppState.gastos || []).reduce((acc, g) => acc + (Number(g.montoUsd) || 0), 0);
-
-  const elC = document.getElementById("bal-compras");
-  const elV = document.getElementById("bal-ventas");
-  const elG = document.getElementById("bal-gastos");
-
-  if (elC) elC.textContent = fmtUSD(totalCompras);
-  if (elV) elV.textContent = fmtUSD(totalVentas);
-  if (elG) elG.textContent = fmtUSD(totalGastos);
-
-  const tbody = document.getElementById("gastos-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-  (AppState.gastos || []).forEach((g) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${g.fecha || hoyISO()}</td>
-      <td>${g.concepto}</td>
-      <td><strong>${fmtUSD(g.montoUsd)}</strong></td>
-    `;
-    tbody.appendChild(tr);
-  });
-};
-
-window.renderChat = function renderChat() {
-  const box = document.getElementById("chat-messages");
-  if (!box) return;
-  box.innerHTML = "";
-  (AppState.mensajes || []).forEach((m) => {
-    const div = document.createElement("div");
-    div.className = `msg-bubble ${m.propio ? "own" : ""}`;
-    div.innerHTML = `<div>${m.texto}</div><div class="muted" style="font-size:11px;margin-top:4px;">${m.hora || ""}</div>`;
-    box.appendChild(div);
-  });
-  box.scrollTop = box.scrollHeight;
-};
-
-window.renderReclamos = function renderReclamos() {
-  const tbody = document.getElementById("reclamos-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-  (AppState.reclamos || []).forEach((r) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${r.fecha || hoyISO()}</td>
-      <td>${r.clienteNombre || "Cliente"}</td>
-      <td>${r.motivo}</td>
-      <td>${fmtUSD(r.montoUsd)}</td>
-      <td><span class="semaforo semaforo-amarillo">${r.estado || "Abierto"}</span></td>
-    `;
-    tbody.appendChild(tr);
-  });
-};
-
-window.renderVehiculos = function renderVehiculos() {
-  const tbody = document.getElementById("vehiculos-tbody");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-  (AppState.vehiculos || []).forEach((v) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${v.placa}</strong></td>
-      <td>${v.modelo || "—"}</td>
-      <td>${v.poliza || "—"}</td>
-      <td>${v.vencimiento || "—"}</td>
-      <td><span class="semaforo semaforo-verde">${v.estado || "Vigente"}</span></td>
-    `;
-    tbody.appendChild(tr);
-  });
-};
-
-function asegurarMapaLeaflet() {
-  const mapEl = document.getElementById("map");
-  if (!mapEl || typeof L === "undefined") return null;
-
-  if (!_mapaLeaflet) {
-    const centro = AppState.mediadorCoords || AppState.coords || { lat: 9.9115, lng: -67.3536 };
-    _mapaLeaflet = L.map("map").setView([centro.lat, centro.lng], 12);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap"
-    }).addTo(_mapaLeaflet);
-    _capaMarcadores = L.layerGroup().addTo(_mapaLeaflet);
-  }
-
-  setTimeout(() => {
-    _mapaLeaflet?.invalidateSize();
-  }, 120);
-
-  return _mapaLeaflet;
-}
-
-window.actualizarMapaYSubvistas = function actualizarMapaYSubvistas() {
-  const mapa = asegurarMapaLeaflet();
-  const tbodyMapa = document.getElementById("mapa-compras-tbody");
-
-  const tipoFiltro = document.getElementById("mapa-filtro-tipo")?.value || "todos";
-  const desde = document.getElementById("mapa-fecha-desde")?.value || "";
-  const hasta = document.getElementById("mapa-fecha-hasta")?.value || "";
-  const modoProv = document.getElementById("mapa-modo-prov")?.value || "todos";
-  const modoCli = document.getElementById("mapa-modo-cli")?.value || "todos";
-
-  const provUnoId = document.getElementById("mapa-prov-uno")?.value || "";
-  const provVariosIds = Array.from(document.getElementById("mapa-prov-algunos")?.selectedOptions || []).map(
-    (o) => o.value
-  );
-  const cliUnoId = document.getElementById("mapa-cli-uno")?.value || "";
-  const cliVariosIds = Array.from(document.getElementById("mapa-cli-algunos")?.selectedOptions || []).map(
-    (o) => o.value
-  );
-
-  const dentroRango = (fechaStr) => {
-    const f = String(fechaStr || "").slice(0, 10);
-    if (!f) return true;
-    if (desde && f < desde) return false;
-    if (hasta && f > hasta) return false;
-    return true;
-  };
-
-  const pasaFiltroProv = (provId) => {
-    if (modoProv === "ninguno") return false;
-    if (modoProv === "uno") return !provUnoId || provId === provUnoId;
-    if (modoProv === "algunos") return provVariosIds.length === 0 || provVariosIds.includes(provId);
-    return true;
-  };
-
-  const pasaFiltroCli = (cliId) => {
-    if (modoCli === "ninguno") return false;
-    if (modoCli === "uno") return !cliUnoId || cliId === cliUnoId;
-    if (modoCli === "algunos") return cliVariosIds.length === 0 || cliVariosIds.includes(cliId);
-    return true;
-  };
-
-  const puntos = [];
-
-  if (tipoFiltro === "todos" || tipoFiltro === "proveedores") {
-    (AppState.proveedores || []).forEach((p) => {
-      if (!pasaFiltroProv(p.id)) return;
-      if (typeof p.lat === "number" && typeof p.lng === "number") {
-        puntos.push({
-          id: p.id,
-          tipo: "Proveedor",
-          subtipo: "proveedor",
-          fecha: "",
-          contraparte: p.nombreTienda,
-          rubroKg: (p.productos || []).join(", ") || "Rubros",
-          total: 0,
-          lat: p.lat,
-          lng: p.lng
-        });
-      }
-    });
-  }
-
-  if (tipoFiltro === "todos" || tipoFiltro === "compradores") {
-    (AppState.clientes || []).forEach((c) => {
-      if (!pasaFiltroCli(c.id)) return;
-      if (typeof c.lat === "number" && typeof c.lng === "number") {
-        puntos.push({
-          id: c.id,
-          tipo: "Comprador",
-          subtipo: "cliente",
-          fecha: "",
-          contraparte: c.nombreApellidos,
-          rubroKg: (c.productos || []).join(", ") || "Rubros",
-          total: 0,
-          lat: c.lat,
-          lng: c.lng
-        });
-      }
-    });
-  }
-
-  if (tipoFiltro === "todos" || tipoFiltro === "compras") {
-    (AppState.compras || []).forEach((c) => {
-      if (!dentroRango(c.fecha)) return;
-      if (!pasaFiltroProv(c.proveedorId)) return;
-      if (typeof c.lat === "number" && typeof c.lng === "number") {
-        puntos.push({
-          id: c.id,
-          tipo: "Compra",
-          subtipo: "compra",
-          fecha: c.time || c.fecha || "",
-          contraparte: c.proveedorNombre || "Proveedor",
-          rubroKg: `${c.producto} · ${fmtNum(c.kgTotales, 2)} kg`,
-          total: Number(c.totalUsd) || 0,
-          lat: c.lat,
-          lng: c.lng
-        });
-      }
-    });
-  }
-
-  if (tipoFiltro === "todos" || tipoFiltro === "ventas") {
-    (AppState.ventas || []).forEach((v) => {
-      if (!dentroRango(v.fecha)) return;
-      if (!pasaFiltroCli(v.clienteId)) return;
-      if (typeof v.lat === "number" && typeof v.lng === "number") {
-        puntos.push({
-          id: v.id,
-          tipo: "Venta",
-          subtipo: "venta",
-          fecha: v.time || v.fecha || "",
-          contraparte: v.clienteNombre || "Cliente",
-          rubroKg: `${v.producto} · ${fmtNum(v.kilos, 2)}`,
-          total: Number(v.totalVentaNetoUsd) || 0,
-          lat: v.lat,
-          lng: v.lng
-        });
-      }
-    });
-  }
-
-  if (tbodyMapa) {
-    tbodyMapa.innerHTML = "";
-    puntos.forEach((pt) => {
-      const tr = document.createElement("tr");
-      if (_actividadEnfocadaId && pt.id === _actividadEnfocadaId) {
-        tr.style.background = "#fef9c3";
-      }
-      tr.innerHTML = `
-        <td><strong>${pt.id}</strong></td>
-        <td>${pt.tipo}${pt.fecha ? `<div class="muted">${pt.fecha}</div>` : ""}</td>
-        <td>${pt.contraparte}</td>
-        <td>${pt.rubroKg}</td>
-        <td>${pt.total > 0 ? fmtUSD(pt.total) : "—"}</td>
-        <td style="white-space:nowrap;">
-          <button type="button" class="btn-secondary-outline btn-m-det">Detalles</button>
-          <button type="button" class="btn-secondary-outline btn-m-ruta">Ruta GPS</button>
-        </td>
-      `;
-      tr.querySelector(".btn-m-det")?.addEventListener("click", () => {
-        window.abrirDetalleActividad(pt.subtipo, pt.id);
-      });
-      tr.querySelector(".btn-m-ruta")?.addEventListener("click", () => {
-        window.trazarRutaDesdeMediador({
-          titulo: `${pt.tipo}: ${pt.contraparte}`,
-          lat: pt.lat,
-          lng: pt.lng
-        });
-      });
-      tbodyMapa.appendChild(tr);
-    });
-  }
-
-  if (mapa && _capaMarcadores) {
-    _capaMarcadores.clearLayers();
-    if (_lineaRuta) {
-      mapa.removeLayer(_lineaRuta);
-      _lineaRuta = null;
-    }
-
-    const bounds = [];
-
-    if (AppState.mediadorCoords && typeof AppState.mediadorCoords.lat === "number") {
-      const mLat = Number(AppState.mediadorCoords.lat);
-      const mLng = Number(AppState.mediadorCoords.lng);
-      L.circleMarker([mLat, mLng], {
-        radius: 9,
-        color: "#111827",
-        weight: 2,
-        fillColor: "#eab308",
-        fillOpacity: 1
-      })
-        .bindPopup("<strong>Mediador (GPS Actual)</strong>")
-        .addTo(_capaMarcadores);
-      bounds.push([mLat, mLng]);
-    }
-
-    puntos.forEach((pt) => {
-      const esEnfocado = _actividadEnfocadaId && pt.id === _actividadEnfocadaId;
-      const color =
-        pt.subtipo === "compra"
-          ? "#16a34a"
-          : pt.subtipo === "venta"
-            ? "#2563eb"
-            : pt.subtipo === "proveedor"
-              ? "#d97706"
-              : "#7c3aed";
-
-      const marker = L.circleMarker([pt.lat, pt.lng], {
-        radius: esEnfocado ? 11 : 7,
-        color: esEnfocado ? "#111827" : color,
-        weight: esEnfocado ? 3 : 2,
-        fillColor: color,
-        fillOpacity: 0.85
-      }).addTo(_capaMarcadores);
-
-      marker.bindTooltip(`${pt.tipo}: ${pt.contraparte}`);
-      marker.on("click", () => {
-        window.abrirDetalleActividad(pt.subtipo, pt.id);
-      });
-
-      bounds.push([pt.lat, pt.lng]);
-    });
-
-    if (
-      _destinoRutaActivo &&
-      AppState.mediadorCoords &&
-      typeof AppState.mediadorCoords.lat === "number"
-    ) {
-      const origen = [Number(AppState.mediadorCoords.lat), Number(AppState.mediadorCoords.lng)];
-      const dest = [Number(_destinoRutaActivo.lat), Number(_destinoRutaActivo.lng)];
-      _lineaRuta = L.polyline([origen, dest], {
-        color: "#dc2626",
-        weight: 4,
-        dashArray: "8, 6"
-      }).addTo(mapa);
-      bounds.push(dest);
-    }
-
-    if (bounds.length > 0) {
-      mapa.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
-    }
-  }
-};
-
-window.renderTodo = function renderTodo() {
-  asegurarCatalogosBase();
-  refrescarSelectsCompraVenta();
-  renderMercancia();
-  renderProveedores();
-  renderClientes();
-  renderCompras();
-  renderVentas();
-  renderDeposito();
-  renderBalance();
-  renderChat();
-  renderReclamos();
-  renderVehiculos();
-  calcularCompraEnVivo();
-  tickRelojEnVivo();
-  actualizarMapaYSubvistas();
-};
-
-window.sincronizarDesdeSheets = async function sincronizarDesdeSheets() {
-  if (!CONFIG.API_URL || !navigator.onLine) return;
-  try {
-    const resp = await fetch(`${CONFIG.API_URL}?action=estado_completo`);
-    if (!resp.ok) return;
-    const data = await resp.json();
-    if (!data || typeof data !== "object") return;
-
-    ["compras", "ventas", "proveedores", "clientes", "gastos", "reclamos", "vehiculos", "mensajes", "mermas"].forEach(
-      (campo) => {
-        if (Array.isArray(data[campo]) && data[campo].length > 0) {
-          AppState[campo] = data[campo];
+        if (parsed && typeof parsed === "object") {
+          return Object.values(parsed)
+            .map((item) => String(item).trim())
+            .filter(Boolean);
         }
+      } catch (_) {
+        // Continúa con separación por delimitadores si no es JSON válido
       }
-    );
-
-    if (Array.isArray(data.catalogoMercancia) && data.catalogoMercancia.length > 0) {
-      AppState.catalogoMercancia = data.catalogoMercancia;
     }
 
-    rescatarRespaldoSiEstaVacio();
-    saveState();
-    renderTodo();
-  } catch (_) {}
-};
+    return raw
+      .split(/[;|,\n]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
 
-function initNavegacion() {
-  const btns = document.querySelectorAll(".nav-btn");
-  const vistas = document.querySelectorAll(".vista");
-  const tituloTopbar = document.getElementById("topbar-titulo-vista");
+  function parsearBooleano(valor, defecto = false) {
+    if (typeof valor === "boolean") return valor;
+    if (typeof valor === "number") return valor !== 0;
+    if (valor === null || valor === undefined) return defecto;
+    const s = String(valor).trim().toLowerCase();
+    if (!s) return defecto;
+    if (["true", "1", "si", "sí", "yes", "activo", "activa", "leido", "leído"].includes(s)) {
+      return true;
+    }
+    if (["false", "0", "no", "inactivo", "inactiva", "no leido", "no leído"].includes(s)) {
+      return false;
+    }
+    return defecto;
+  }
 
-  btns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const targetId = btn.getAttribute("data-vista");
-      if (!targetId) return;
+  function esUnidadBloqueada(unidad) {
+    const u = String(unidad || "").trim().toLowerCase();
+    return u === "unidad" || u === "unidades" || u === "und" || u === "unid";
+  }
 
-      btns.forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
+  function normalizarProducto(nombre) {
+    const limpio = String(nombre || "").trim();
+    if (!limpio) return "";
+    if (limpio.toLowerCase() === "queso duro") return "Queso Duro";
+    return limpio;
+  }
 
-      vistas.forEach((v) => v.classList.remove("active"));
-      document.getElementById(targetId)?.classList.add("active");
+  // --------------------------------------------------------------------------
+  // 2. ESTADO GLOBAL (AppState) Y PERSISTENCIA
+  // --------------------------------------------------------------------------
+  global.AppState = global.AppState || {};
+  const state = global.AppState;
 
-      if (tituloTopbar) {
-        tituloTopbar.textContent = btn.textContent.trim();
+  state.usuarios = Array.isArray(state.usuarios) ? state.usuarios : [];
+  state.inventario = Array.isArray(state.inventario) ? state.inventario : [];
+  state.proveedores = Array.isArray(state.proveedores) ? state.proveedores : [];
+  state.clientes = Array.isArray(state.clientes) ? state.clientes : [];
+  state.compras = Array.isArray(state.compras) ? state.compras : [];
+  state.ventas = Array.isArray(state.ventas) ? state.ventas : [];
+  state.abonos = Array.isArray(state.abonos) ? state.abonos : [];
+  state.gastos = Array.isArray(state.gastos) ? state.gastos : [];
+  state.mermas = Array.isArray(state.mermas) ? state.mermas : [];
+  state.ofertasPedidos = Array.isArray(state.ofertasPedidos) ? state.ofertasPedidos : [];
+  state.reclamos = Array.isArray(state.reclamos) ? state.reclamos : [];
+  state.vehiculos = Array.isArray(state.vehiculos) ? state.vehiculos : [];
+  state.incidentesVehiculos = Array.isArray(state.incidentesVehiculos)
+    ? state.incidentesVehiculos
+    : [];
+  state.mensajes = Array.isArray(state.mensajes) ? state.mensajes : [];
+  state.logAuditoria = Array.isArray(state.logAuditoria) ? state.logAuditoria : [];
+
+  const saveState =
+    typeof global.saveState === "function"
+      ? global.saveState
+      : function saveStateFallback() {
+          try {
+            global.localStorage?.setItem("LA_QUESERA_APP_STATE_V1", JSON.stringify(global.AppState));
+          } catch (_) {
+            // Ignora errores de cuota o almacenamiento restringido
+          }
+        };
+
+  function invocarRender(nombreFn) {
+    if (typeof global[nombreFn] === "function") {
+      try {
+        global[nombreFn]();
+      } catch (err) {
+        console.warn(`[La Quesera] Error al ejecutar ${nombreFn}:`, err);
       }
+    }
+  }
 
-      if (targetId === "vista-mapa") {
-        actualizarMapaYSubvistas();
+  function renderVistasOperativas() {
+    invocarRender("renderInventario");
+    invocarRender("renderDeposito");
+    invocarRender("renderProveedores");
+    invocarRender("renderClientes");
+    invocarRender("renderCompras");
+    invocarRender("renderVentas");
+    invocarRender("renderBalance");
+    invocarRender("renderReclamos");
+    invocarRender("renderOfertasPedidos");
+    invocarRender("renderVehiculos");
+    invocarRender("renderChat");
+    invocarRender("renderLogAuditoria");
+    invocarRender("renderMapa");
+    invocarRender("renderTodo");
+  }
+
+  // --------------------------------------------------------------------------
+  // 3. CARGADORES POR HOJA DE GOOGLE SHEETS
+  // --------------------------------------------------------------------------
+
+  /**
+   * Hoja: USUARIOS
+   */
+  global.cargarHojaUsuarios = function cargarHojaUsuarios(filasUsuarios, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasUsuarios) || filasUsuarios.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderClientes");
+        invocarRender("renderProveedores");
       }
+      return;
+    }
+
+    const cargados = [];
+    filasUsuarios.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || row.id_usuario || "").trim();
+      const nombre = String(row.nombre || row.nombreApellidos || row.nombre_usuario || "").trim();
+      const rol = String(row.rol || row.rol_usuario || "").trim();
+      const telefono = String(row.telefono || "").trim();
+      const ubicacion = String(row.ubicacion || "").trim();
+
+      if (!id && !nombre && !rol && !telefono && !ubicacion) return;
+
+      cargados.push({
+        id: id || uid(`usr-${idx}`),
+        nombre,
+        rol,
+        telefono,
+        ubicacion,
+        activo: parsearBooleano(row.activo, true)
+      });
     });
-  });
 
-  document.getElementById("btn-menu-toggle")?.addEventListener("click", () => {
-    const sb = document.getElementById("sidebar-nav");
-    if (!sb) return;
-    sb.style.display = sb.style.display === "none" ? "" : "none";
-  });
-
-  document.getElementById("btn-bloquear-app")?.addEventListener("click", () => {
-    const pin = prompt("Ingrese el PIN de acceso para desbloquear:");
-    if (pin !== null && pin !== (AppState.pinAcceso || "1234")) {
-      alert("PIN incorrecto.");
+    if (cargados.length > 0) {
+      state.usuarios = cargados;
+      saveState();
     }
-  });
 
-  document.getElementById("btn-cerrar-detalle")?.addEventListener("click", () => {
-    document.getElementById("modal-detalle-actividad")?.classList.remove("open");
-  });
-}
+    if (!silenciar) {
+      invocarRender("renderClientes");
+      invocarRender("renderProveedores");
+    }
+  };
 
-function configurarEventosModalRubro() {
-  if (window.__modalRubroDelegacionLista) return;
-  window.__modalRubroDelegacionLista = true;
-
-  document.addEventListener("click", (e) => {
-    const target = e.target instanceof Element ? e.target : null;
-    if (!target) return;
-
-    if (target.closest("#btn-agregar-unidad-compra")) {
-      e.preventDefault();
-      agregarUnidadEscritaEnModal("compra");
+  /**
+   * Hoja: MERCANCÍA
+   * Columnas: id,nombre,unidadesCompra,unidadesVenta,permiteDetallado,actualizado_en
+   */
+  global.cargarHojaMercancia = function cargarHojaMercancia(filasMercancia, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasMercancia) || filasMercancia.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderInventario");
+        invocarRender("renderDeposito");
+      }
       return;
     }
 
-    if (target.closest("#btn-agregar-unidad-venta")) {
-      e.preventDefault();
-      agregarUnidadEscritaEnModal("venta");
-      return;
-    }
+    const cargados = [];
+    filasMercancia.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const nombre = normalizarProducto(row.nombre || row.producto || "");
+      if (!id && !nombre) return;
 
-    if (target.closest("#btn-cerrar-rubro")) {
-      e.preventDefault();
-      document.getElementById("modal-rubro")?.classList.remove("open");
-    }
-  });
+      const unidadesCompraRaw = parsearListaOJson(row.unidadesCompra);
+      const unidadesVentaRaw = parsearListaOJson(row.unidadesVenta);
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    const active = document.activeElement;
-    if (!active) return;
+      // Aplica regla de negocio: bloquea "Unidad" si no se solicita explícitamente por regla especial
+      const unidadesCompra = unidadesCompraRaw.filter((u) => !esUnidadBloqueada(u));
+      const unidadesVenta = unidadesVentaRaw.filter((u) => !esUnidadBloqueada(u));
 
-    if (active.id === "rubro-nueva-unidad-compra") {
-      e.preventDefault();
-      agregarUnidadEscritaEnModal("compra");
-    } else if (active.id === "rubro-nueva-unidad-venta") {
-      e.preventDefault();
-      agregarUnidadEscritaEnModal("venta");
-    }
-  });
-
-  document.addEventListener("input", (e) => {
-    const target = e.target instanceof Element ? e.target : null;
-    if (!target || target.id !== "rubro-nombre") return;
-    const esQuesoDuro = String(target.value || "").trim().toLowerCase() === "queso duro";
-    if (esQuesoDuro) {
-      _unidadesCompraTemporales = ["Paño"];
-    }
-    pintarChecksModalRubro(esQuesoDuro);
-  });
-
-  document.addEventListener("submit", (e) => {
-    const form = e.target instanceof HTMLFormElement ? e.target : null;
-    if (!form || form.id !== "form-rubro") return;
-    e.preventDefault();
-
-    if ((document.getElementById("rubro-nueva-unidad-compra")?.value || "").trim()) {
-      agregarUnidadEscritaEnModal("compra");
-    }
-    if ((document.getElementById("rubro-nueva-unidad-venta")?.value || "").trim()) {
-      agregarUnidadEscritaEnModal("venta");
-    }
-
-    const nombre = (document.getElementById("rubro-nombre")?.value || "").trim();
-    if (!nombre) return;
-
-    const esQuesoDuro = nombre.toLowerCase() === "queso duro";
-
-    const uCompra = Array.from(
-      document.querySelectorAll('#rubro-checks-compra input[type="checkbox"]:checked')
-    ).map((cb) => cb.value);
-
-    const uVentaMarcadas = Array.from(
-      document.querySelectorAll('#rubro-checks-venta input[type="checkbox"]:checked')
-    ).map((cb) => cb.value);
-
-    const uVentaFinal = normalizarListaUnidades([
-      ...uVentaMarcadas,
-      ...(esQuesoDuro ? [] : uCompra)
-    ]);
-    const permiteDetallado = uVentaFinal.some((u) => u.toLowerCase().includes("kg"));
-
-    if (_rubroEditandoNombre && _rubroEditandoNombre.toLowerCase() !== nombre.toLowerCase()) {
-      AppState.catalogoMercancia = (AppState.catalogoMercancia || []).filter(
-        (r) => String(r.nombre || "").trim().toLowerCase() !== _rubroEditandoNombre.toLowerCase()
+      const esQuesoDuro = nombre === "Queso Duro";
+      const permiteDetallado = parsearBooleano(
+        row.permiteDetallado,
+        esQuesoDuro ? true : false
       );
+
+      cargados.push({
+        id: id || uid(`mrc-${idx}`),
+        nombre: nombre || "Producto",
+        unidadesCompra: unidadesCompra.length > 0 ? unidadesCompra : ["Saco", "Guacal", "Paño"],
+        unidadesVenta: unidadesVenta.length > 0 ? unidadesVenta : ["Kg", "Paño", "Saco"],
+        permiteDetallado,
+        esQuesoDuro,
+        actualizadoEn: String(row.actualizado_en || hoyISO()).trim()
+      });
+    });
+
+    if (cargados.length > 0) {
+      state.inventario = cargados;
+      saveState();
     }
 
-    registrarRubroEnCatalogo(
-      nombre,
-      uCompra.length ? uCompra : ["Paño"],
-      uVentaFinal.length ? uVentaFinal : ["Paño", "kg detallados"],
-      permiteDetallado
-    );
+    if (!silenciar) {
+      invocarRender("renderInventario");
+      invocarRender("renderDeposito");
+    }
+  };
 
-    _rubroEditandoNombre = "";
-    _unidadesCompraTemporales = [];
-    _unidadesVentaTemporales = [];
-    document.getElementById("modal-rubro")?.classList.remove("open");
-  });
-}
-
-function initFormulariosSecundarios() {
-  document.getElementById("btn-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
-  document.getElementById("btn-prov-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
-  document.getElementById("btn-cli-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
-  document.getElementById("btn-cmp-add-rubro")?.addEventListener("click", () => window.abrirModalNuevoRubro());
-
-  configurarEventosModalRubro();
-
-  document.getElementById("form-proveedor")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const nombreTienda = (document.getElementById("prov-nombre")?.value || "").trim();
-    if (!nombreTienda) return;
-    const telefono = (document.getElementById("prov-telefono")?.value || "").trim();
-    const productos = Array.from(
-      document.querySelectorAll('#prov-productos-checklist input[type="checkbox"]:checked')
-    ).map((cb) => cb.value);
-
-    const geo = await capturarGeolocalizacionActual();
-    const nuevo = {
-      id: uid("prov"),
-      nombreTienda,
-      telefono,
-      productos,
-      lat: geo.lat,
-      lng: geo.lng
-    };
-
-    AppState.proveedores.push(nuevo);
-    saveState();
-    e.target.reset();
-    renderTodo();
-    await enviarOperacionAlBackend({ action: "crear_proveedor", data: nuevo });
-  });
-
-  document.getElementById("form-cliente")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const nombreApellidos = (document.getElementById("cli-nombre")?.value || "").trim();
-    if (!nombreApellidos) return;
-    const cedula = (document.getElementById("cli-cedula")?.value || "").trim();
-    const telefono = (document.getElementById("cli-telefono")?.value || "").trim();
-    const productos = Array.from(
-      document.querySelectorAll('#cli-productos-checklist input[type="checkbox"]:checked')
-    ).map((cb) => cb.value);
-
-    const geo = await capturarGeolocalizacionActual();
-    const nuevo = {
-      id: uid("cli"),
-      nombreApellidos,
-      cedula,
-      telefono,
-      productos,
-      lat: geo.lat,
-      lng: geo.lng
-    };
-
-    AppState.clientes.push(nuevo);
-    saveState();
-    e.target.reset();
-    renderTodo();
-    await enviarOperacionAlBackend({ action: "crear_cliente", data: nuevo });
-  });
-
-  ["cmp-cantidad", "cmp-kg-unidad", "cmp-precio-unidad"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("input", calcularCompraEnVivo);
-  });
-
-  document.getElementById("cmp-producto")?.addEventListener("change", () => {
-    refrescarSelectsCompraVenta();
-    calcularCompraEnVivo();
-  });
-
-  document.getElementById("vta-producto")?.addEventListener("change", () => {
-    refrescarSelectsCompraVenta();
-  });
-
-  document.getElementById("cmp-foto")?.addEventListener("change", (e) => {
-    const file = e.target.files?.[0];
-    const prevImg = document.getElementById("cmp-foto-preview");
-    if (!file) {
-      _fotoCompraDataUrl = "";
-      if (prevImg) {
-        prevImg.src = "";
-        prevImg.style.display = "none";
+  /**
+   * Hoja: PROVEEDORES
+   * Columnas: id,nombreTienda,telefono,productos,lat,lng,registrado_en
+   */
+  global.cargarHojaProveedores = function cargarHojaProveedores(filasProveedores, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasProveedores) || filasProveedores.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderProveedores");
+        invocarRender("renderMapa");
       }
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      _fotoCompraDataUrl = String(reader.result || "");
-      if (prevImg) {
-        prevImg.src = _fotoCompraDataUrl;
-        prevImg.style.display = "block";
+
+    const cargados = [];
+    filasProveedores.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const nombreTienda = String(row.nombreTienda || row.nombre || "").trim();
+      const telefono = String(row.telefono || "").trim();
+      const productos = parsearListaOJson(row.productos).map(normalizarProducto).filter(Boolean);
+      const lat = parsearDecimalComa(row.lat);
+      const lng = parsearDecimalComa(row.lng);
+
+      if (!id && !nombreTienda && !telefono && productos.length === 0 && lat === null && lng === null) {
+        return;
       }
-    };
-    reader.readAsDataURL(file);
-  });
 
-  document.getElementById("form-compra")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const provId = document.getElementById("cmp-proveedor")?.value || "";
-    const provObj = (AppState.proveedores || []).find((p) => p.id === provId);
-    const proveedorNombre = provObj ? provObj.nombreTienda : "Proveedor general";
-    const producto = document.getElementById("cmp-producto")?.value || "Queso Arepero";
-    const unidad = document.getElementById("cmp-unidad")?.value || "Piezas";
-    const calc = calcularCompraEnVivo();
+      cargados.push({
+        id: id || uid(`prv-${idx}`),
+        nombreTienda: nombreTienda || "Proveedor",
+        telefono,
+        productos,
+        lat,
+        lng,
+        registradoEn: String(row.registrado_en || hoyISO()).trim()
+      });
+    });
 
-    const geo = await capturarGeolocalizacionActual();
-    const timeStr = ahoraAeropuerto();
-    const inpUbi = document.getElementById("cmp-ubicacion");
-    const inpTime = document.getElementById("cmp-time");
-    if (inpUbi) inpUbi.value = geo.zona;
-    if (inpTime) inpTime.value = timeStr;
-
-    const nuevaCompra = {
-      id: uid("cmp"),
-      fecha: hoyISO(),
-      time: timeStr,
-      proveedorId: provId,
-      proveedorNombre,
-      producto,
-      unidad,
-      cantidad: calc.cantidad,
-      kgPorUnidad: calc.kgPorUnidad,
-      kgTotales: calc.pesoTotalKg,
-      precioCompraUsd: calc.precioUnidad,
-      totalUsd: calc.totalCompraUsd,
-      ubicacion: geo.zona,
-      lat: geo.lat,
-      lng: geo.lng,
-      fotoDataUrl: _fotoCompraDataUrl || ""
-    };
-
-    AppState.compras.unshift(nuevaCompra);
-    saveState();
-
-    _fotoCompraDataUrl = "";
-    const prevImg = document.getElementById("cmp-foto-preview");
-    if (prevImg) {
-      prevImg.src = "";
-      prevImg.style.display = "none";
+    if (cargados.length > 0) {
+      state.proveedores = cargados;
+      saveState();
     }
-    const inpFoto = document.getElementById("cmp-foto");
-    if (inpFoto) inpFoto.value = "";
 
-    renderTodo();
-    await enviarOperacionAlBackend({ action: "crear_compra", data: nuevaCompra });
-  });
-
-  document.getElementById("form-venta")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const cliId = document.getElementById("vta-cliente")?.value || "";
-    const cliObj = (AppState.clientes || []).find((c) => c.id === cliId);
-    const clienteNombre = cliObj ? cliObj.nombreApellidos : "Cliente general";
-    const producto = document.getElementById("vta-producto")?.value || "Queso Arepero";
-    const unidad = document.getElementById("vta-unidad")?.value || "kg detallados";
-    const kilos = Number(document.getElementById("vta-kilos")?.value || 0) || 0;
-    const precio = Number(document.getElementById("vta-precio")?.value || 0) || 0;
-    const abono = Number(document.getElementById("vta-abono")?.value || 0) || 0;
-
-    const totalVentaNetoUsd = kilos * precio;
-    const restaUsd = Math.max(0, totalVentaNetoUsd - abono);
-
-    const geo = await capturarGeolocalizacionActual();
-    const timeStr = ahoraAeropuerto();
-    const inpUbi = document.getElementById("vta-ubicacion");
-    const inpTime = document.getElementById("vta-time");
-    if (inpUbi) inpUbi.value = geo.zona;
-    if (inpTime) inpTime.value = timeStr;
-
-    const nuevaVenta = {
-      id: uid("vta"),
-      fecha: hoyISO(),
-      time: timeStr,
-      clienteId: cliId,
-      clienteNombre,
-      producto,
-      unidad,
-      kilos,
-      precioUsd: precio,
-      abonoUsd: abono,
-      totalVentaNetoUsd,
-      restaUsd,
-      ubicacion: geo.zona,
-      lat: geo.lat,
-      lng: geo.lng
-    };
-
-    AppState.ventas.unshift(nuevaVenta);
-    saveState();
-    renderTodo();
-    await enviarOperacionAlBackend({ action: "crear_venta", data: nuevaVenta });
-  });
-
-  document.getElementById("form-gasto")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const concepto = (document.getElementById("gst-concepto")?.value || "").trim();
-    const montoUsd = Number(document.getElementById("gst-monto")?.value || 0) || 0;
-    if (!concepto) return;
-
-    const nuevo = {
-      id: uid("gst"),
-      fecha: hoyISO(),
-      concepto,
-      montoUsd
-    };
-    AppState.gastos.unshift(nuevo);
-    saveState();
-    e.target.reset();
-    renderTodo();
-    await enviarOperacionAlBackend({ action: "crear_gasto", data: nuevo });
-  });
-
-  document.getElementById("form-chat")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const inp = document.getElementById("chat-input");
-    const texto = (inp?.value || "").trim();
-    if (!texto) return;
-
-    const msg = {
-      id: uid("msg"),
-      texto,
-      hora: ahoraAeropuerto(),
-      propio: true
-    };
-    AppState.mensajes.push(msg);
-    saveState();
-    if (inp) inp.value = "";
-    renderChat();
-    await enviarOperacionAlBackend({ action: "enviar_mensaje", data: msg });
-  });
-
-  document.getElementById("form-reclamo")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const cliId = document.getElementById("rec-cliente")?.value || "";
-    const cliObj = (AppState.clientes || []).find((c) => c.id === cliId);
-    const motivo = (document.getElementById("rec-motivo")?.value || "").trim();
-    const montoUsd = Number(document.getElementById("rec-monto")?.value || 0) || 0;
-    if (!motivo) return;
-
-    const nuevo = {
-      id: uid("rec"),
-      fecha: hoyISO(),
-      clienteId: cliId,
-      clienteNombre: cliObj ? cliObj.nombreApellidos : "Cliente",
-      motivo,
-      montoUsd,
-      estado: "Abierto"
-    };
-    AppState.reclamos.unshift(nuevo);
-    saveState();
-    e.target.reset();
-    renderReclamos();
-    await enviarOperacionAlBackend({ action: "crear_reclamo", data: nuevo });
-  });
-
-  document.getElementById("form-vehiculo")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const placa = (document.getElementById("veh-placa")?.value || "").trim().toUpperCase();
-    const modelo = (document.getElementById("veh-modelo")?.value || "").trim();
-    const poliza = (document.getElementById("veh-poliza")?.value || "").trim();
-    const vencimiento = document.getElementById("veh-vencimiento")?.value || "";
-    if (!placa) return;
-
-    const nuevo = {
-      id: uid("veh"),
-      placa,
-      modelo,
-      poliza,
-      vencimiento,
-      estado: "Vigente"
-    };
-    AppState.vehiculos.unshift(nuevo);
-    saveState();
-    e.target.reset();
-    renderVehiculos();
-    await enviarOperacionAlBackend({ action: "crear_vehiculo", data: nuevo });
-  });
-
-  const actualizarVisibilidadSelectsMapa = () => {
-    const mProv = document.getElementById("mapa-modo-prov")?.value || "todos";
-    const mCli = document.getElementById("mapa-modo-cli")?.value || "todos";
-
-    const wProvUno = document.getElementById("mapa-wrap-prov-uno");
-    const wProvAlg = document.getElementById("mapa-wrap-prov-algunos");
-    const wCliUno = document.getElementById("mapa-wrap-cli-uno");
-    const wCliAlg = document.getElementById("mapa-wrap-cli-algunos");
-
-    if (wProvUno) wProvUno.style.display = mProv === "uno" ? "" : "none";
-    if (wProvAlg) wProvAlg.style.display = mProv === "algunos" ? "" : "none";
-    if (wCliUno) wCliUno.style.display = mCli === "uno" ? "" : "none";
-    if (wCliAlg) wCliAlg.style.display = mCli === "algunos" ? "" : "none";
+    if (!silenciar) {
+      invocarRender("renderProveedores");
+      invocarRender("renderMapa");
+    }
   };
 
-  document.getElementById("mapa-modo-prov")?.addEventListener("change", actualizarVisibilidadSelectsMapa);
-  document.getElementById("mapa-modo-cli")?.addEventListener("change", actualizarVisibilidadSelectsMapa);
-  document.getElementById("mapa-filtro-tipo")?.addEventListener("change", actualizarMapaYSubvistas);
-  document.getElementById("btn-mapa-aplicar")?.addEventListener("click", actualizarMapaYSubvistas);
+  /**
+   * Hoja: CLIENTES
+   * Columnas: id,nombreApellidos,cedula,telefono,ubicacion,modalidadPedido,productos,lat,lng
+   */
+  global.cargarHojaClientes = function cargarHojaClientes(filasClientes, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasClientes) || filasClientes.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderClientes");
+        invocarRender("renderMapa");
+      }
+      return;
+    }
 
-  document.getElementById("btn-mapa-limpiar")?.addEventListener("click", () => {
-    _actividadEnfocadaId = "";
-    _destinoRutaActivo = null;
-    ["mapa-fecha-desde", "mapa-fecha-hasta"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.value = "";
+    const cargados = [];
+    filasClientes.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const nombreApellidos = String(row.nombreApellidos || row.nombre || "").trim();
+      const cedula = String(row.cedula || "").trim();
+      const telefono = String(row.telefono || "").trim();
+      const ubicacion = String(row.ubicacion || "").trim();
+      const modalidadPedido = String(row.modalidadPedido || "").trim();
+      const productos = parsearListaOJson(row.productos).map(normalizarProducto).filter(Boolean);
+      const lat = parsearDecimalComa(row.lat);
+      const lng = parsearDecimalComa(row.lng);
+
+      if (
+        !id &&
+        !nombreApellidos &&
+        !cedula &&
+        !telefono &&
+        !ubicacion &&
+        productos.length === 0 &&
+        lat === null &&
+        lng === null
+      ) {
+        return;
+      }
+
+      cargados.push({
+        id: id || uid(`cli-${idx}`),
+        nombreApellidos: nombreApellidos || "Cliente",
+        cedula,
+        telefono,
+        ubicacion,
+        modalidadPedido,
+        productos,
+        lat,
+        lng
+      });
     });
-    const fTipo = document.getElementById("mapa-filtro-tipo");
-    const mProv = document.getElementById("mapa-modo-prov");
-    const mCli = document.getElementById("mapa-modo-cli");
-    if (fTipo) fTipo.value = "todos";
-    if (mProv) mProv.value = "todos";
-    if (mCli) mCli.value = "todos";
-    actualizarVisibilidadSelectsMapa();
-    const badgeEl = document.getElementById("ruta-estimacion-badge");
-    const infoEl = document.getElementById("ruta-destino-info");
-    if (badgeEl) badgeEl.textContent = "Distancia: — · Tiempo: —";
-    if (infoEl) infoEl.textContent = 'Seleccione un destino o pulse "Ruta GPS" en cualquier compra, venta, proveedor o comprador.';
-    actualizarMapaYSubvistas();
-  });
 
-  document.getElementById("btn-gps-mediador")?.addEventListener("click", async () => {
-    const geo = await capturarGeolocalizacionActual();
-    const coordsEl = document.getElementById("ruta-mediador-coords");
-    if (coordsEl) coordsEl.textContent = `Ubicación mediador: ${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)}`;
-    actualizarMapaYSubvistas();
-  });
-}
+    if (cargados.length > 0) {
+      state.clientes = cargados;
+      saveState();
+    }
 
-window.limpiarCacheRapido = async function limpiarCacheRapido({ conservarRespaldo = true } = {}) {
-  try {
-    Object.keys(localStorage).forEach((k) => {
-      if (!conservarRespaldo || k !== STORAGE_KEY_BACKUP) {
-        localStorage.removeItem(k);
+    if (!silenciar) {
+      invocarRender("renderClientes");
+      invocarRender("renderMapa");
+    }
+  };
+
+  /**
+   * Hoja: COMPRAS
+   * Columnas: id,time,fecha,proveedorId,proveedorNombre,producto,unidad,cantidad,kgPorPano,kgTotales,precioCompraUsd,totalUsd,ubicacion,lat,lng
+   */
+  global.cargarHojaCompras = function cargarHojaCompras(filasCompras, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasCompras) || filasCompras.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderCompras");
+        invocarRender("renderDeposito");
+        invocarRender("renderBalance");
+      }
+      return;
+    }
+
+    const cargadas = [];
+    filasCompras.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const proveedorId = String(row.proveedorId || "").trim();
+      const provMatch = state.proveedores.find((p) => String(p.id) === proveedorId);
+      const proveedorNombre =
+        String(row.proveedorNombre || "").trim() || provMatch?.nombreTienda || "Proveedor";
+
+      const producto = normalizarProducto(row.producto || "") || "Queso Duro";
+      const unidadRaw = String(row.unidad || "").trim();
+      const unidad = esUnidadBloqueada(unidadRaw) ? "Saco" : unidadRaw || "Saco";
+
+      const cantidad = parsearDecimalComa(row.cantidad) ?? 0;
+      const kgPorPano = parsearDecimalComa(row.kgPorPano) ?? 0;
+      const kgCalculado =
+        parsearDecimalComa(row.kgTotales) ??
+        (kgPorPano > 0 && cantidad > 0 ? cantidad * kgPorPano : cantidad);
+      const kgTotales = kgCalculado ?? 0;
+
+      const precioCompraUsd = parsearDecimalComa(row.precioCompraUsd) ?? 0;
+      const totalCalculado =
+        parsearDecimalComa(row.totalUsd) ??
+        (precioCompraUsd > 0 && kgTotales > 0 ? kgTotales * precioCompraUsd : 0);
+      const totalUsd = totalCalculado ?? 0;
+
+      if (!id && !proveedorId && !row.producto && cantidad === 0 && totalUsd === 0) return;
+
+      cargadas.push({
+        id: id || uid(`cmp-${idx}`),
+        time: String(row.time || "").trim(),
+        fecha: String(row.fecha || hoyISO()).trim(),
+        proveedorId: proveedorId || provMatch?.id || "",
+        proveedorNombre,
+        producto,
+        unidad,
+        cantidad,
+        kgPorPano,
+        kgTotales,
+        precioCompraUsd,
+        totalUsd,
+        ubicacion: String(row.ubicacion || provMatch?.ubicacion || "").trim(),
+        lat: parsearDecimalComa(row.lat) ?? provMatch?.lat ?? null,
+        lng: parsearDecimalComa(row.lng) ?? provMatch?.lng ?? null
+      });
+    });
+
+    if (cargadas.length > 0) {
+      state.compras = cargadas;
+      saveState();
+    }
+
+    if (!silenciar) {
+      invocarRender("renderCompras");
+      invocarRender("renderDeposito");
+      invocarRender("renderBalance");
+    }
+  };
+
+  /**
+   * Hoja: VENTAS
+   * Columnas: id,time,fecha,clienteId,clienteNombre,producto,idProducto,unidad,kilos,precioVentaUsd,totalVentaNetoUsd,abonoInicialUsd,restaUsd,devolucionKg,devolucionNota,lat,lng
+   */
+  global.cargarHojaVentas = function cargarHojaVentas(filasVentas, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasVentas) || filasVentas.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderVentas");
+        invocarRender("renderDeposito");
+        invocarRender("renderBalance");
+        invocarRender("renderMapa");
+      }
+      return;
+    }
+
+    const cargadas = [];
+    const mermasPorDevolucion = [];
+
+    filasVentas.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const clienteId = String(row.clienteId || "").trim();
+      const cliMatch = state.clientes.find((c) => String(c.id) === clienteId);
+      const clienteNombre =
+        String(row.clienteNombre || "").trim() || cliMatch?.nombreApellidos || "Cliente";
+
+      const producto = normalizarProducto(row.producto || "") || "Queso Duro";
+      const idProducto = String(row.idProducto || "").trim();
+      const unidadRaw = String(row.unidad || "").trim();
+      const unidad = esUnidadBloqueada(unidadRaw) ? "Kg" : unidadRaw || "Kg";
+
+      const kilos = parsearDecimalComa(row.kilos ?? row.kg) ?? 0;
+      const precioVentaUsd = parsearDecimalComa(row.precioVentaUsd) ?? 0;
+      const devolucionKg = parsearDecimalComa(row.devolucionKg) ?? 0;
+      const kilosNetos = Math.max(0, kilos - devolucionKg);
+
+      const totalNetoCalculado =
+        parsearDecimalComa(row.totalVentaNetoUsd) ??
+        (precioVentaUsd > 0 ? kilosNetos * precioVentaUsd : 0);
+      const totalVentaNetoUsd = Math.max(0, totalNetoCalculado ?? 0);
+
+      const abonoInicialUsd = Math.max(0, parsearDecimalComa(row.abonoInicialUsd) ?? 0);
+      const restaCalculada =
+        parsearDecimalComa(row.restaUsd) ?? Math.max(0, totalVentaNetoUsd - abonoInicialUsd);
+      const restaUsd = Math.max(0, restaCalculada ?? 0);
+      const devolucionNota = String(row.devolucionNota || "").trim();
+
+      if (!id && !clienteId && !row.producto && kilos === 0 && totalVentaNetoUsd === 0) return;
+
+      const ventaIdFinal = id || uid(`vta-${idx}`);
+      const fechaVenta = String(row.fecha || hoyISO()).trim();
+
+      cargadas.push({
+        id: ventaIdFinal,
+        time: String(row.time || "").trim(),
+        fecha: fechaVenta,
+        clienteId: clienteId || cliMatch?.id || "",
+        clienteNombre,
+        producto,
+        idProducto,
+        unidad,
+        kilos,
+        precioVentaUsd,
+        totalVentaNetoUsd,
+        abonoInicialUsd,
+        abonoUsd: abonoInicialUsd,
+        restaUsd,
+        devolucionKg,
+        devolucionNota,
+        lat: parsearDecimalComa(row.lat) ?? cliMatch?.lat ?? null,
+        lng: parsearDecimalComa(row.lng) ?? cliMatch?.lng ?? null
+      });
+
+      if (devolucionKg > 0) {
+        mermasPorDevolucion.push({
+          id: `dev-vta-${ventaIdFinal}`,
+          fecha: fechaVenta,
+          fechaHora: fechaVenta,
+          producto,
+          variedad: producto,
+          kg: devolucionKg,
+          motivo: devolucionNota || `Devolución en venta ${ventaIdFinal}`,
+          referenciaId: ventaIdFinal,
+          costoEstimadoUsd: +(devolucionKg * precioVentaUsd).toFixed(2),
+          notas: devolucionNota
+        });
       }
     });
-  } catch (_) {}
 
-  try {
-    sessionStorage.clear();
-  } catch (_) {}
+    if (cargadas.length > 0) {
+      state.ventas = cargadas;
 
-  if ("caches" in window) {
-    try {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((key) => caches.delete(key)));
-    } catch (_) {}
+      if (mermasPorDevolucion.length > 0) {
+        const existentes = Array.isArray(state.mermas) ? state.mermas : [];
+        const idsExistentes = new Set(existentes.map((m) => String(m.id)));
+        const nuevas = mermasPorDevolucion.filter((m) => !idsExistentes.has(String(m.id)));
+        if (nuevas.length > 0) {
+          state.mermas = [...existentes, ...nuevas];
+        }
+      }
+
+      saveState();
+    }
+
+    if (!silenciar) {
+      invocarRender("renderVentas");
+      invocarRender("renderDeposito");
+      invocarRender("renderBalance");
+      invocarRender("renderMapa");
+    }
+  };
+
+  /**
+   * Hoja: ABONOS
+   * Columnas: id,fecha,ventaId,clienteId,clienteNombre,montoUsd,tipoMovimiento
+   */
+  global.cargarHojaAbonos = function cargarHojaAbonos(filasAbonos, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasAbonos) || filasAbonos.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderVentas");
+        invocarRender("renderBalance");
+      }
+      return;
+    }
+
+    const abonosCargados = [];
+    const netosPorVenta = new Map();
+
+    filasAbonos.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const ventaId = String(row.ventaId || "").trim();
+      const clienteId = String(row.clienteId || "").trim();
+      const montoUsd = parsearDecimalComa(row.montoUsd ?? row.monto) ?? 0;
+      const tipoMovimiento = String(row.tipoMovimiento || "Abono").trim();
+
+      if (!id && !ventaId && !clienteId && montoUsd === 0) return;
+
+      const ventaMatch = state.ventas.find((v) => String(v.id) === ventaId);
+      const cliMatch = state.clientes.find(
+        (c) => String(c.id) === (clienteId || ventaMatch?.clienteId || "")
+      );
+      const clienteNombre =
+        String(row.clienteNombre || "").trim() ||
+        ventaMatch?.clienteNombre ||
+        cliMatch?.nombreApellidos ||
+        "Cliente general";
+
+      const esReversion =
+        tipoMovimiento.toLowerCase().includes("anul") ||
+        tipoMovimiento.toLowerCase().includes("rev") ||
+        tipoMovimiento.toLowerCase().includes("dev");
+
+      const efectoNeto = esReversion ? -Math.abs(montoUsd) : Math.abs(montoUsd);
+
+      abonosCargados.push({
+        id: id || uid(`abn-${idx}`),
+        fecha: String(row.fecha || hoyISO()).trim(),
+        ventaId,
+        clienteId: clienteId || ventaMatch?.clienteId || "",
+        clienteNombre,
+        montoUsd,
+        tipoMovimiento
+      });
+
+      if (ventaId) {
+        netosPorVenta.set(ventaId, (netosPorVenta.get(ventaId) || 0) + efectoNeto);
+      }
+    });
+
+    if (abonosCargados.length > 0) {
+      state.abonos = abonosCargados;
+
+      if (Array.isArray(state.ventas) && state.ventas.length > 0) {
+        state.ventas = state.ventas.map((v) => {
+          const totalVenta = Number(v.totalVentaNetoUsd) || 0;
+          const abonoInicial = Number(v.abonoInicialUsd ?? v.abonoUsd) || 0;
+          const deltaAbonos = netosPorVenta.get(String(v.id)) || 0;
+          const abonoTotal = Math.max(0, abonoInicial + deltaAbonos);
+          return {
+            ...v,
+            abonoInicialUsd: abonoInicial,
+            abonoUsd: abonoTotal,
+            restaUsd: Math.max(0, +(totalVenta - abonoTotal).toFixed(2))
+          };
+        });
+      }
+
+      saveState();
+    }
+
+    if (!silenciar) {
+      invocarRender("renderVentas");
+      invocarRender("renderBalance");
+    }
+  };
+
+  /**
+   * Hoja: GASTOS
+   * Columnas: id,fecha,concepto,montoUsd,categoria
+   */
+  global.cargarHojaGastos = function cargarHojaGastos(filasGastos, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasGastos) || filasGastos.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderBalance");
+      }
+      return;
+    }
+
+    const cargados = [];
+    filasGastos.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const conceptoBase = String(row.concepto || "").trim();
+      const categoria = String(row.categoria || "").trim();
+      const montoUsd = parsearDecimalComa(row.montoUsd ?? row.monto) ?? 0;
+
+      if (!id && !conceptoBase && !categoria && montoUsd === 0) return;
+
+      const concepto =
+        conceptoBase && categoria && !conceptoBase.toLowerCase().includes(categoria.toLowerCase())
+          ? `${conceptoBase} (${categoria})`
+          : conceptoBase || categoria || "Gasto operativo";
+
+      cargados.push({
+        id: id || uid(`gst-${idx}`),
+        fecha: String(row.fecha || hoyISO()).trim(),
+        concepto,
+        conceptoBase: conceptoBase || categoria || "Gasto operativo",
+        categoria,
+        montoUsd
+      });
+    });
+
+    if (cargados.length > 0) {
+      state.gastos = cargados;
+      saveState();
+    }
+
+    if (!silenciar) {
+      invocarRender("renderBalance");
+    }
+  };
+
+  /**
+   * Hoja: MERMAS
+   * Columnas: id_merma,fecha_hora,variedad,kilos_merma,motivo,id_referencia,costo_estimado_usd,notas,creado_por
+   */
+  global.cargarHojaMermas = function cargarHojaMermas(filasMermas, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasMermas) || filasMermas.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderDeposito");
+      }
+      return;
+    }
+
+    const cargadas = [];
+    filasMermas.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id_merma || row.id || "").trim();
+      const variedad = normalizarProducto(row.variedad || row.producto || "");
+      const kg = parsearDecimalComa(row.kilos_merma ?? row.kg) ?? 0;
+      const costoEstimadoUsd = parsearDecimalComa(row.costo_estimado_usd ?? row.montoUsd) ?? 0;
+      const motivo = String(row.motivo || "").trim();
+      const notas = String(row.notas || "").trim();
+      const fechaHora = String(row.fecha_hora || row.fecha || hoyISO()).trim();
+
+      if (!id && !variedad && kg === 0 && costoEstimadoUsd === 0 && !motivo && !notas) return;
+
+      cargadas.push({
+        id: id || uid(`mrm-${idx}`),
+        fechaHora,
+        fecha: fechaHora.slice(0, 10),
+        producto: variedad || "Queso Duro",
+        variedad: variedad || "Queso Duro",
+        kg,
+        motivo: motivo || notas || "Merma registrada",
+        referenciaId: String(row.id_referencia || "").trim(),
+        costoEstimadoUsd,
+        notas,
+        creadoPor: String(row.creado_por || "").trim()
+      });
+    });
+
+    if (cargadas.length > 0) {
+      const existentes = Array.isArray(state.mermas) ? state.mermas : [];
+      const derivadasPrevias = existentes.filter((m) => {
+        const mid = String(m.id || "");
+        return mid.startsWith("merma-") || mid.startsWith("dev-vta-");
+      });
+      const idsCargados = new Set(cargadas.map((m) => String(m.id)));
+      const derivadasSinDuplicar = derivadasPrevias.filter(
+        (m) => !idsCargados.has(String(m.id))
+      );
+
+      state.mermas = [...cargadas, ...derivadasSinDuplicar];
+      saveState();
+    }
+
+    if (!silenciar) {
+      invocarRender("renderDeposito");
+    }
+  };
+
+  /**
+   * Hoja: OFERTAS_PEDIDOS
+   * Columnas: id_solicitud,fecha_hora,tipo_solicitud,id_usuario,nombre_usuario,rol_usuario,variedad,kilos_solicitados,precio_propuesto_usd,estado,respuesta_mediador,fecha_respuesta
+   */
+  global.cargarHojaOfertasPedidos = function cargarHojaOfertasPedidos(
+    filasOfertasPedidos,
+    opciones = {}
+  ) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasOfertasPedidos) || filasOfertasPedidos.length === 0) {
+      if (!silenciar) invocarRender("renderOfertasPedidos");
+      return;
+    }
+
+    const cargadas = [];
+    filasOfertasPedidos.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const idSolicitud = String(row.id_solicitud || row.id || "").trim();
+      const tipoSolicitud = String(row.tipo_solicitud || "").trim();
+      const idUsuario = String(row.id_usuario || "").trim();
+      const nombreUsuario = String(row.nombre_usuario || "").trim();
+      const rolUsuario = String(row.rol_usuario || "").trim();
+      const variedad = normalizarProducto(row.variedad || "");
+      const kilosSolicitados = parsearDecimalComa(row.kilos_solicitados) ?? 0;
+      const precioPropuestoUsd = parsearDecimalComa(row.precio_propuesto_usd) ?? 0;
+      const estado = String(row.estado || "Pendiente").trim();
+      const respuestaMediador = String(row.respuesta_mediador || "").trim();
+      const fechaRespuesta = String(row.fecha_respuesta || "").trim();
+
+      if (
+        !idSolicitud &&
+        !tipoSolicitud &&
+        !idUsuario &&
+        !nombreUsuario &&
+        !variedad &&
+        kilosSolicitados === 0 &&
+        precioPropuestoUsd === 0
+      ) {
+        return;
+      }
+
+      cargadas.push({
+        id: idSolicitud || uid(`ofp-${idx}`),
+        idSolicitud: idSolicitud || uid(`ofp-${idx}`),
+        fechaHora: String(row.fecha_hora || hoyISO()).trim(),
+        tipoSolicitud,
+        idUsuario,
+        nombreUsuario,
+        rolUsuario,
+        variedad,
+        kilosSolicitados,
+        precioPropuestoUsd,
+        totalEstimadoUsd: +(kilosSolicitados * precioPropuestoUsd).toFixed(2),
+        estado,
+        respuestaMediador,
+        fechaRespuesta
+      });
+    });
+
+    if (cargadas.length > 0) {
+      state.ofertasPedidos = cargadas;
+      saveState();
+    }
+
+    if (!silenciar) invocarRender("renderOfertasPedidos");
+  };
+
+  /**
+   * Fusiona entradas en AppState.reclamos sin duplicar ni sobrescribir ciegamente
+   */
+  function integrarReclamosEnEstado(nuevosReclamos, ajustesMerma) {
+    const mapaActual = new Map(
+      (Array.isArray(state.reclamos) ? state.reclamos : []).map((r) => [String(r.id), r])
+    );
+
+    nuevosReclamos.forEach((item) => {
+      const clave = String(item.id);
+      const previo = mapaActual.get(clave);
+      mapaActual.set(clave, previo ? { ...previo, ...item } : item);
+    });
+
+    state.reclamos = Array.from(mapaActual.values());
+
+    if (Array.isArray(ajustesMerma) && ajustesMerma.length > 0) {
+      const mermasActuales = Array.isArray(state.mermas) ? state.mermas : [];
+      const idsMerma = new Set(mermasActuales.map((m) => String(m.id)));
+      const nuevasMermas = ajustesMerma.filter((m) => !idsMerma.has(String(m.id)));
+      if (nuevasMermas.length > 0) {
+        state.mermas = [...mermasActuales, ...nuevasMermas];
+      }
+    }
   }
 
-  if ("serviceWorker" in navigator) {
-    try {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((r) => r.unregister()));
-    } catch (_) {}
+  /**
+   * Hoja: RECLAMOS
+   * Columnas: id,fecha,tipo,referenciaId,motivo,kilosAfectados,montoUsd
+   */
+  global.cargarHojaReclamos = function cargarHojaReclamos(filasReclamos, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasReclamos) || filasReclamos.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderReclamos");
+        invocarRender("renderDeposito");
+      }
+      return;
+    }
+
+    const cargados = [];
+    const ajustesMerma = [];
+
+    filasReclamos.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const motivo = String(row.motivo || "").trim();
+      const referenciaId = String(row.referenciaId || "").trim();
+      const kilosAfectados = parsearDecimalComa(row.kilosAfectados) ?? 0;
+      const montoUsd = parsearDecimalComa(row.montoUsd) ?? 0;
+
+      if (!id && !motivo && !referenciaId && kilosAfectados === 0 && montoUsd === 0) return;
+
+      const refVenta = state.ventas.find((v) => String(v.id) === referenciaId);
+      const refCompra = state.compras.find((c) => String(c.id) === referenciaId);
+      const productoRef = normalizarProducto(refVenta?.producto || refCompra?.producto || "");
+      const fecha = String(row.fecha || hoyISO()).trim();
+      const reclamoId = id || uid(`rcl-${idx}`);
+
+      cargados.push({
+        id: reclamoId,
+        fecha,
+        tipo: String(row.tipo || "Reclamo").trim(),
+        referenciaId,
+        motivo: motivo || "Reclamo registrado",
+        kilosAfectados,
+        montoUsd,
+        estado: "Registrado"
+      });
+
+      if (kilosAfectados > 0 && productoRef) {
+        ajustesMerma.push({
+          id: `merma-${reclamoId}`,
+          fecha,
+          fechaHora: fecha,
+          producto: productoRef,
+          variedad: productoRef,
+          kg: kilosAfectados,
+          motivo: motivo || `Ajuste por reclamo ${reclamoId}`,
+          referenciaId: reclamoId
+        });
+      }
+    });
+
+    if (cargados.length > 0) {
+      integrarReclamosEnEstado(cargados, ajustesMerma);
+      saveState();
+    }
+
+    if (!silenciar) {
+      invocarRender("renderReclamos");
+      invocarRender("renderDeposito");
+    }
+  };
+
+  /**
+   * Hoja: QUEJAS_RECLAMOS
+   * Columnas: id_reclamo,fecha_registro,tipo_actor,id_usuario,nombre_usuario,id_referencia_op,id_orden_despacho,motivo,severidad,descripcion,estado,resolucion,ajuste_usd,ajuste_kg,fecha_cierre,creado_por
+   */
+  global.cargarHojaQuejasReclamos = function cargarHojaQuejasReclamos(filasQuejas, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasQuejas) || filasQuejas.length === 0) {
+      if (!silenciar) {
+        invocarRender("renderReclamos");
+        invocarRender("renderDeposito");
+      }
+      return;
+    }
+
+    const cargados = [];
+    const ajustesMerma = [];
+
+    filasQuejas.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const idReclamo = String(row.id_reclamo || row.id || "").trim();
+      const motivo = String(row.motivo || "").trim();
+      const descripcion = String(row.descripcion || "").trim();
+      const idReferenciaOp = String(row.id_referencia_op || "").trim();
+      const idOrdenDespacho = String(row.id_orden_despacho || "").trim();
+      const referenciaId = idReferenciaOp || idOrdenDespacho;
+      const ajusteUsd = parsearDecimalComa(row.ajuste_usd ?? row.montoUsd) ?? 0;
+      const ajusteKg = parsearDecimalComa(row.ajuste_kg ?? row.kilosAfectados) ?? 0;
+      const estado = String(row.estado || "Abierto").trim();
+
+      if (
+        !idReclamo &&
+        !motivo &&
+        !descripcion &&
+        !referenciaId &&
+        ajusteUsd === 0 &&
+        ajusteKg === 0
+      ) {
+        return;
+      }
+
+      const idUsuario = String(row.id_usuario || "").trim();
+      const usuarioMatch =
+        state.clientes.find((c) => String(c.id) === idUsuario) ||
+        state.proveedores.find((p) => String(p.id) === idUsuario) ||
+        null;
+
+      const nombreUsuario =
+        String(row.nombre_usuario || "").trim() ||
+        usuarioMatch?.nombreApellidos ||
+        usuarioMatch?.nombreTienda ||
+        idUsuario ||
+        "Usuario";
+
+      const refObj =
+        state.ventas.find((v) => String(v.id) === referenciaId) ||
+        state.compras.find((c) => String(c.id) === referenciaId) ||
+        null;
+
+      const fecha = String(row.fecha_registro || row.fecha || hoyISO()).trim();
+      const motivoFinal = motivo || descripcion || "Reclamo registrado";
+
+      const item = {
+        id: idReclamo || uid(`qrec-${idx}`),
+        fecha,
+        tipo: String(row.tipo_actor || "Queja / Reclamo").trim(),
+        tipoActor: String(row.tipo_actor || "").trim(),
+        idUsuario,
+        clienteNombre: nombreUsuario,
+        nombreUsuario,
+        referenciaId,
+        idReferenciaOp,
+        idOrdenDespacho,
+        motivo: motivoFinal,
+        severidad: String(row.severidad || "").trim(),
+        descripcion,
+        estado,
+        resolucion: String(row.resolucion || "").trim(),
+        montoUsd: ajusteUsd,
+        ajusteUsd,
+        kilosAfectados: ajusteKg,
+        ajusteKg,
+        fechaCierre: String(row.fecha_cierre || "").trim(),
+        creadoPor: String(row.creado_por || "").trim()
+      };
+
+      cargados.push(item);
+
+      if (ajusteKg > 0 && refObj?.producto) {
+        ajustesMerma.push({
+          id: `merma-${item.id}`,
+          fecha,
+          fechaHora: fecha,
+          producto: normalizarProducto(refObj.producto),
+          variedad: normalizarProducto(refObj.producto),
+          kg: ajusteKg,
+          motivo: motivoFinal,
+          referenciaId: item.id
+        });
+      }
+    });
+
+    if (cargados.length > 0) {
+      integrarReclamosEnEstado(cargados, ajustesMerma);
+      saveState();
+    }
+
+    if (!silenciar) {
+      invocarRender("renderReclamos");
+      invocarRender("renderDeposito");
+    }
+  };
+
+  /**
+   * Hoja: VEHICULOS
+   * Columnas: id,placa,marcaModelo,aseguradora,poliza,cobertura,vencimiento,km,mantenimiento
+   */
+  global.cargarHojaVehiculos = function cargarHojaVehiculos(filasVehiculos, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasVehiculos) || filasVehiculos.length === 0) {
+      if (!silenciar) invocarRender("renderVehiculos");
+      return;
+    }
+
+    const cargados = [];
+    filasVehiculos.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || "").trim();
+      const placa = String(row.placa || "").trim();
+      const marcaModelo = String(row.marcaModelo || row.modelo || "").trim();
+      const aseguradora = String(row.aseguradora || "").trim();
+      const poliza = String(row.poliza || "").trim();
+      const cobertura = String(row.cobertura || "").trim();
+      const vencimiento = String(row.vencimiento || "").trim();
+      const km = parsearDecimalComa(row.km) ?? 0;
+      const mantenimiento = String(row.mantenimiento || "").trim();
+
+      if (
+        !id &&
+        !placa &&
+        !marcaModelo &&
+        !aseguradora &&
+        !poliza &&
+        !cobertura &&
+        !vencimiento &&
+        km === 0 &&
+        !mantenimiento
+      ) {
+        return;
+      }
+
+      cargados.push({
+        id: id || uid(`veh-${idx}`),
+        placa,
+        marcaModelo: marcaModelo || "Vehículo",
+        aseguradora,
+        poliza,
+        cobertura,
+        vencimiento,
+        km,
+        mantenimiento
+      });
+    });
+
+    if (cargados.length > 0) {
+      state.vehiculos = cargados;
+      saveState();
+    }
+
+    if (!silenciar) invocarRender("renderVehiculos");
+  };
+
+  /**
+   * Hoja: INCIDENTES_VEHICULOS
+   * Columnas: id_incidente,fecha_incidente,id_vehiculo,alias_vehiculo,tipo_incidente,sistema,descripcion,estado,proximo_recordatorio_opcional,id_gasto_vinculado,notas,creado_por
+   */
+  global.cargarHojaIncidentesVehiculos = function cargarHojaIncidentesVehiculos(
+    filasIncidentes,
+    opciones = {}
+  ) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasIncidentes) || filasIncidentes.length === 0) {
+      if (!silenciar) invocarRender("renderVehiculos");
+      return;
+    }
+
+    const cargados = [];
+    filasIncidentes.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const idIncidente = String(row.id_incidente || row.id || "").trim();
+      const idVehiculo = String(row.id_vehiculo || "").trim();
+      const aliasVehiculo = String(row.alias_vehiculo || "").trim();
+      const tipoIncidente = String(row.tipo_incidente || "").trim();
+      const sistema = String(row.sistema || "").trim();
+      const descripcion = String(row.descripcion || "").trim();
+      const estado = String(row.estado || "Abierto").trim();
+      const proximoRecordatorio = String(row.proximo_recordatorio_opcional || "").trim();
+      const idGastoVinculado = String(row.id_gasto_vinculado || "").trim();
+      const notas = String(row.notas || "").trim();
+      const creadoPor = String(row.creado_por || "").trim();
+
+      if (
+        !idIncidente &&
+        !idVehiculo &&
+        !aliasVehiculo &&
+        !tipoIncidente &&
+        !sistema &&
+        !descripcion
+      ) {
+        return;
+      }
+
+      cargados.push({
+        id: idIncidente || uid(`inc-${idx}`),
+        idIncidente: idIncidente || uid(`inc-${idx}`),
+        fechaIncidente: String(row.fecha_incidente || hoyISO()).trim(),
+        idVehiculo,
+        aliasVehiculo,
+        tipoIncidente: tipoIncidente || "Incidente",
+        sistema,
+        descripcion,
+        estado,
+        proximoRecordatorio,
+        idGastoVinculado,
+        notas,
+        creadoPor
+      });
+    });
+
+    if (cargados.length > 0) {
+      state.incidentesVehiculos = cargados;
+
+      if (Array.isArray(state.vehiculos) && state.vehiculos.length > 0) {
+        state.vehiculos = state.vehiculos.map((v) => {
+          const matchPorId = cargados.find(
+            (inc) => inc.idVehiculo && String(v.id) === inc.idVehiculo
+          );
+          const matchPorAlias =
+            !matchPorId &&
+            cargados.find(
+              (inc) =>
+                inc.aliasVehiculo &&
+                String(v.marcaModelo || "").toLowerCase().includes(inc.aliasVehiculo.toLowerCase())
+            );
+          const match = matchPorId || matchPorAlias;
+          if (!match) return v;
+
+          const resumenInc = [
+            match.tipoIncidente,
+            match.sistema,
+            match.descripcion || match.estado
+          ]
+            .filter(Boolean)
+            .join(" · ");
+
+          return {
+            ...v,
+            mantenimiento: resumenInc || v.mantenimiento || ""
+          };
+        });
+      }
+
+      saveState();
+    }
+
+    if (!silenciar) invocarRender("renderVehiculos");
+  };
+
+  function integrarMensajesEnEstado(nuevosMensajes) {
+    const mapaMensajes = new Map(
+      (Array.isArray(state.mensajes) ? state.mensajes : []).map((m) => [String(m.id), m])
+    );
+
+    nuevosMensajes.forEach((msg) => {
+      const clave = String(msg.id);
+      const previo = mapaMensajes.get(clave);
+      mapaMensajes.set(clave, previo ? { ...previo, ...msg } : msg);
+    });
+
+    state.mensajes = Array.from(mapaMensajes.values());
   }
 
-  console.log("Caché limpiada. Recargando...");
-  location.reload();
-};
+  /**
+   * Hoja: MENSAJES
+   * Columnas: id,fechaHora,remitenteId,destinatarioId,destinatarioNombre,texto
+   */
+  global.cargarHojaMensajes = function cargarHojaMensajes(filasMensajes, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasMensajes) || filasMensajes.length === 0) {
+      if (!silenciar) invocarRender("renderChat");
+      return;
+    }
 
-document.addEventListener("DOMContentLoaded", () => {
-  cargarStateLocal();
-  rescatarRespaldoSiEstaVacio();
-  asegurarCatalogosBase();
-  saveState();
+    const miId = String(global.CONFIG?.MEDIDOR_ID || "USR-0002").trim().toLowerCase();
+    const cargados = [];
 
-  configurarEventosModalRubro();
-  initNavegacion();
-  initFormulariosSecundarios();
-  actualizarBadgesRed();
-  renderTodo();
+    filasMensajes.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const id = String(row.id || row.id_mensaje || "").trim();
+      const texto = String(row.texto || row.mensaje || "").trim();
+      if (!id && !texto) return;
 
-  capturarGeolocalizacionActual().then((geo) => {
-    const coordsEl = document.getElementById("ruta-mediador-coords");
-    if (coordsEl) coordsEl.textContent = `Ubicación mediador: ${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)}`;
-    actualizarMapaYSubvistas();
-  });
+      const remitenteId = String(row.remitenteId || row.id_remitente || "").trim();
+      const destinatarioId = String(row.destinatarioId || row.id_destinatario || "").trim();
+      const fechaHora = String(row.fechaHora || row.fecha_hora || "").trim();
+      const contactoMatch =
+        state.clientes.find((c) => String(c.id) === destinatarioId) ||
+        state.proveedores.find((p) => String(p.id) === destinatarioId) ||
+        null;
 
-  setInterval(tickRelojEnVivo, 1000);
-  window.addEventListener("online", () => {
-    actualizarBadgesRed();
-    procesarColaPendiente();
-  });
-  window.addEventListener("offline", actualizarBadgesRed);
+      const destinatarioNombre =
+        String(row.destinatarioNombre || "").trim() ||
+        contactoMatch?.nombreApellidos ||
+        contactoMatch?.nombreTienda ||
+        "";
 
-  if (CONFIG.API_URL && navigator.onLine) {
-    procesarColaPendiente().then(() => sincronizarDesdeSheets());
+      const esPropio =
+        Boolean(remitenteId) &&
+        (remitenteId.toLowerCase() === miId || remitenteId.toLowerCase().startsWith("usr-0002"));
+
+      cargados.push({
+        id: id || uid(`msg-${idx}`),
+        fechaHora,
+        hora: fechaHora,
+        remitenteId,
+        destinatarioId,
+        destinatarioNombre,
+        texto,
+        propio: esPropio
+      });
+    });
+
+    if (cargados.length > 0) {
+      integrarMensajesEnEstado(cargados);
+      saveState();
+    }
+
+    if (!silenciar) invocarRender("renderChat");
+  };
+
+  /**
+   * Hoja: CHAT_MENSAJES
+   * Columnas: id_mensaje,fecha_hora,id_remitente,id_destinatario,mensaje,adjunto_url,leido
+   */
+  global.cargarHojaChatMensajes = function cargarHojaChatMensajes(filasChat, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasChat) || filasChat.length === 0) {
+      if (!silenciar) invocarRender("renderChat");
+      return;
+    }
+
+    const cargados = [];
+    const miId = String(global.CONFIG?.MEDIDOR_ID || "USR-0002").trim().toLowerCase();
+
+    filasChat.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const idMensaje = String(row.id_mensaje || row.id || "").trim();
+      const textoRaw = String(row.mensaje || row.texto || "").trim();
+      const adjuntoUrl = String(row.adjunto_url || "").trim();
+
+      if (!idMensaje && !textoRaw && !adjuntoUrl) return;
+
+      const remitenteId = String(row.id_remitente || row.remitenteId || "").trim();
+      const destinatarioId = String(row.id_destinatario || row.destinatarioId || "").trim();
+      const fechaHora = String(row.fecha_hora || row.fechaHora || "").trim();
+      const leido = parsearBooleano(row.leido, false);
+
+      const esPropio =
+        Boolean(remitenteId) &&
+        (remitenteId.toLowerCase() === miId || remitenteId.toLowerCase().startsWith("usr-0002"));
+
+      const contactoMatch =
+        state.clientes.find((c) => String(c.id) === destinatarioId) ||
+        state.proveedores.find((p) => String(p.id) === destinatarioId) ||
+        null;
+
+      const destinatarioNombre =
+        String(row.destinatarioNombre || "").trim() ||
+        contactoMatch?.nombreApellidos ||
+        contactoMatch?.nombreTienda ||
+        "";
+
+      let textoFinal = textoRaw;
+      if (!esPropio && destinatarioNombre && textoRaw && !textoRaw.startsWith("<")) {
+        textoFinal = `<strong>${destinatarioNombre}:</strong> ${textoRaw}`;
+      }
+      if (adjuntoUrl) {
+        const enlace = `<a href="${adjuntoUrl}" target="_blank" rel="noopener noreferrer">Ver adjunto</a>`;
+        textoFinal = textoFinal ? `${textoFinal} · ${enlace}` : enlace;
+      }
+
+      cargados.push({
+        id: idMensaje || uid(`chat-${idx}`),
+        fechaHora,
+        hora: fechaHora,
+        remitenteId,
+        destinatarioId,
+        destinatarioNombre,
+        texto: textoFinal,
+        adjuntoUrl,
+        leido,
+        propio: esPropio
+      });
+    });
+
+    if (cargados.length > 0) {
+      integrarMensajesEnEstado(cargados);
+      saveState();
+    }
+
+    if (!silenciar) invocarRender("renderChat");
+  };
+
+  /**
+   * Hoja: LOG_AUDITORIA
+   * Columnas: id_log,fecha_hora,id_usuario,evento,detalle
+   */
+  global.cargarHojaLogAuditoria = function cargarHojaLogAuditoria(filasLog, opciones = {}) {
+    const silenciar = Boolean(opciones.silencioso);
+    if (!Array.isArray(filasLog) || filasLog.length === 0) {
+      if (!silenciar) invocarRender("renderLogAuditoria");
+      return;
+    }
+
+    const cargados = [];
+    filasLog.forEach((row, idx) => {
+      if (!row || typeof row !== "object") return;
+      const idLog = String(row.id_log || row.id || "").trim();
+      const fechaHora = String(row.fecha_hora || row.fecha || "").trim();
+      const idUsuario = String(row.id_usuario || "").trim();
+      const evento = String(row.evento || "").trim();
+      const detalleRaw = row.detalle;
+
+      if (!idLog && !fechaHora && !idUsuario && !evento && !detalleRaw) return;
+
+      let detalleParseado = detalleRaw;
+      if (typeof detalleRaw === "string") {
+        const txt = detalleRaw.trim();
+        if ((txt.startsWith("{") && txt.endsWith("}")) || (txt.startsWith("[") && txt.endsWith("]"))) {
+          try {
+            detalleParseado = JSON.parse(txt);
+          } catch (_) {
+            detalleParseado = txt;
+          }
+        } else {
+          detalleParseado = txt;
+        }
+      }
+
+      cargados.push({
+        id: idLog || uid(`log-${idx}`),
+        idLog: idLog || uid(`log-${idx}`),
+        fechaHora,
+        idUsuario,
+        evento: evento || "EVENTO",
+        detalle: detalleParseado
+      });
+    });
+
+    if (cargados.length > 0) {
+      state.logAuditoria = cargados;
+      saveState();
+    }
+
+    if (!silenciar) invocarRender("renderLogAuditoria");
+  };
+
+  global.registrarLogAuditoria = function registrarLogAuditoria(evento, detalle = "") {
+    if (!Array.isArray(state.logAuditoria)) {
+      state.logAuditoria = [];
+    }
+    const idUsuario = String(global.CONFIG?.MEDIDOR_ID || "USR-0002").trim();
+    const idEntrada = uid("log");
+    const entrada = {
+      id: idEntrada,
+      idLog: idEntrada,
+      fechaHora: ahoraISO(),
+      idUsuario,
+      evento: String(evento || "ACCION").trim(),
+      detalle
+    };
+    state.logAuditoria.unshift(entrada);
+    saveState();
+    invocarRender("renderLogAuditoria");
+    return entrada;
+  };
+
+  // --------------------------------------------------------------------------
+  // 4. ORQUESTACIÓN CENTRAL: aplicarEstadoDesdeSheets Y sincronizarDesdeSheets
+  // --------------------------------------------------------------------------
+  function extraerFilas(payload, clavesPosibles) {
+    if (!payload || typeof payload !== "object") return null;
+    for (const clave of clavesPosibles) {
+      if (Array.isArray(payload[clave])) return payload[clave];
+      if (payload.hojas && Array.isArray(payload.hojas[clave])) return payload.hojas[clave];
+      if (payload.data && Array.isArray(payload.data[clave])) return payload.data[clave];
+    }
+    return null;
   }
-});
+
+  /**
+   * Aplica un objeto/respuesta con filas de una o varias hojas sin sobreescribir
+   * con vacíos y respetando el orden de dependencias.
+   */
+  global.aplicarEstadoDesdeSheets = function aplicarEstadoDesdeSheets(payload) {
+    if (!payload || typeof payload !== "object") {
+      renderVistasOperativas();
+      return state;
+    }
+
+    const optsSilenciosas = { silencioso: true };
+
+    const filasUsuarios = extraerFilas(payload, ["USUARIOS", "usuarios"]);
+    const filasMercancia = extraerFilas(payload, ["MERCANCÍA", "MERCANCIA", "mercancia", "inventario"]);
+    const filasProveedores = extraerFilas(payload, ["PROVEEDORES", "proveedores"]);
+    const filasClientes = extraerFilas(payload, ["CLIENTES", "clientes"]);
+    const filasVehiculos = extraerFilas(payload, ["VEHICULOS", "vehiculos"]);
+
+    const filasCompras = extraerFilas(payload, ["COMPRAS", "compras"]);
+    const filasVentas = extraerFilas(payload, ["VENTAS", "ventas"]);
+    const filasAbonos = extraerFilas(payload, ["ABONOS", "abonos"]);
+    const filasGastos = extraerFilas(payload, ["GASTOS", "gastos"]);
+    const filasMermas = extraerFilas(payload, ["MERMAS", "mermas"]);
+    const filasOfertasPedidos = extraerFilas(payload, [
+      "OFERTAS_PEDIDOS",
+      "ofertasPedidos",
+      "ofertas_pedidos"
+    ]);
+    const filasReclamos = extraerFilas(payload, ["RECLAMOS", "reclamos"]);
+    const filasQuejasReclamos = extraerFilas(payload, [
+      "QUEJAS_RECLAMOS",
+      "quejasReclamos",
+      "quejas_reclamos"
+    ]);
+    const filasIncidentesVehiculos = extraerFilas(payload, [
+      "INCIDENTES_VEHICULOS",
+      "incidentesVehiculos",
+      "incidentes_vehiculos"
+    ]);
+
+    const filasMensajes = extraerFilas(payload, ["MENSAJES", "mensajes"]);
+    const filasChatMensajes = extraerFilas(payload, [
+      "CHAT_MENSAJES",
+      "chatMensajes",
+      "chat_mensajes"
+    ]);
+    const filasLogAuditoria = extraerFilas(payload, [
+      "LOG_AUDITORIA",
+      "logAuditoria",
+      "log_auditoria"
+    ]);
+
+    // Paso 1: entidades base
+    if (filasUsuarios) global.cargarHojaUsuarios(filasUsuarios, optsSilenciosas);
+    if (filasMercancia) global.cargarHojaMercancia(filasMercancia, optsSilenciosas);
+    if (filasProveedores) global.cargarHojaProveedores(filasProveedores, optsSilenciosas);
+    if (filasClientes) global.cargarHojaClientes(filasClientes, optsSilenciosas);
+    if (filasVehiculos) global.cargarHojaVehiculos(filasVehiculos, optsSilenciosas);
+
+    // Paso 2: operaciones y movimientos
+    if (filasCompras) global.cargarHojaCompras(filasCompras, optsSilenciosas);
+    if (filasVentas) global.cargarHojaVentas(filasVentas, optsSilenciosas);
+    if (filasAbonos) global.cargarHojaAbonos(filasAbonos, optsSilenciosas);
+    if (filasGastos) global.cargarHojaGastos(filasGastos, optsSilenciosas);
+    if (filasMermas) global.cargarHojaMermas(filasMermas, optsSilenciosas);
+    if (filasOfertasPedidos) global.cargarHojaOfertasPedidos(filasOfertasPedidos, optsSilenciosas);
+    if (filasReclamos) global.cargarHojaReclamos(filasReclamos, optsSilenciosas);
+    if (filasQuejasReclamos) {
+      global.cargarHojaQuejasReclamos(filasQuejasReclamos, optsSilenciosas);
+    }
+    if (filasIncidentesVehiculos) {
+      global.cargarHojaIncidentesVehiculos(filasIncidentesVehiculos, optsSilenciosas);
+    }
+
+    // Paso 3: comunicación y auditoría
+    if (filasMensajes) global.cargarHojaMensajes(filasMensajes, optsSilenciosas);
+    if (filasChatMensajes) global.cargarHojaChatMensajes(filasChatMensajes, optsSilenciosas);
+    if (filasLogAuditoria) global.cargarHojaLogAuditoria(filasLogAuditoria, optsSilenciosas);
+
+    saveState();
+    renderVistasOperativas();
+    return state;
+  };
+
+  /**
+   * Consulta el backend configurado (Google Apps Script / proxy) y sincroniza todas las hojas.
+   * Si se pasa un payload directo, lo aplica sin requerir red.
+   */
+  global.sincronizarDesdeSheets = async function sincronizarDesdeSheets(payloadDirecto = null) {
+    if (payloadDirecto && typeof payloadDirecto === "object") {
+      return global.aplicarEstadoDesdeSheets(payloadDirecto);
+    }
+
+    const endpoint =
+      global.CONFIG?.SHEETS_API_URL ||
+      global.CONFIG?.API_URL ||
+      global.CONFIG?.WEB_APP_URL ||
+      "";
+
+    if (!endpoint) {
+      renderVistasOperativas();
+      return state;
+    }
+
+    const separador = endpoint.includes("?") ? "&" : "?";
+    const url = `${endpoint}${separador}accion=obtenerTodo&t=${Date.now()}`;
+
+    const respuesta = await fetch(url, { method: "GET", cache: "no-store" });
+    if (!respuesta.ok) {
+      throw new Error(`Error HTTP ${respuesta.status} al sincronizar desde Google Sheets`);
+    }
+
+    const datos = await respuesta.json();
+    return global.aplicarEstadoDesdeSheets(datos);
+  };
+})(window);
