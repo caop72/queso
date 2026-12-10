@@ -1057,5 +1057,79 @@
   </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="datos-y-vistas.js?v=2"></script>
+  <script>
+document.addEventListener("DOMContentLoaded", function () {
+  var botonesNav = document.querySelectorAll(".nav-btn[data-vista]");
+  var vistas = document.querySelectorAll(".vista");
+  var titulo = document.getElementById("topbar-titulo-vista");
+
+  botonesNav.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var destino = btn.getAttribute("data-vista");
+
+      botonesNav.forEach(function (b) {
+        b.classList.remove("active");
+      });
+      btn.classList.add("active");
+
+      vistas.forEach(function (v) {
+        v.classList.remove("active");
+      });
+
+      var vistaDestino = document.getElementById(destino);
+      if (vistaDestino) {
+        vistaDestino.classList.add("active");
+      }
+
+      if (titulo) {
+        titulo.textContent = btn.textContent.trim();
+      }
+    });
+  });
+
+  function abrirModalRubro() {
+    var modal = document.getElementById("modal-rubro");
+    if (modal) {
+      modal.classList.add("open");
+      modal.setAttribute("aria-hidden", "false");
+    }
+  }
+
+  function cerrarModalRubro() {
+    var modal = document.getElementById("modal-rubro");
+    if (modal) {
+      modal.classList.remove("open");
+      modal.setAttribute("aria-hidden", "true");
+    }
+  }
+
+  ["btn-add-rubro", "btn-prov-add-rubro", "btn-cli-add-rubro", "btn-cmp-add-rubro"].forEach(function (id) {
+    var boton = document.getElementById(id);
+    if (boton) {
+      boton.addEventListener("click", abrirModalRubro);
+    }
+  });
+
+  var cerrar = document.getElementById("btn-cerrar-rubro");
+  if (cerrar) {
+    cerrar.addEventListener("click", cerrarModalRubro);
+  }
+
+  var modalRubro = document.getElementById("modal-rubro");
+  if (modalRubro) {
+    modalRubro.addEventListener("click", function (e) {
+      if (e.target === modalRubro) {
+        cerrarModalRubro();
+      }
+    });
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      cerrarModalRubro();
+    }
+  });
+});
+</script>
 </body>
 </html>
