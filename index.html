@@ -530,7 +530,6 @@
           <div class="card-header-flex">
             <div>
               <h2>Registrar Compra</h2>
-              <p class="muted">Seleccione proveedor, producto y unidad configurada, cantidad, kg por unidad, precio de compra ($), foto opcional y GeoUbicación automática.</p>
             </div>
           </div>
 
@@ -597,7 +596,7 @@
         </div>
 
         <div class="card">
-          <h3>Historial de Compras</h3>
+          <h3>Historial</h3>
           <table>
             <thead>
               <tr>
@@ -616,8 +615,7 @@
       <!-- VISTA DEPÓSITO -->
       <section id="vista-deposito" class="vista">
         <div class="card">
-          <h2>Depósito / Inventario en Vivo</h2>
-          <p class="muted">Existencias calculadas desde compras, ventas y mermas.</p>
+          <h2>Depósito/Inventario</h2>
           <table>
             <thead>
               <tr>
@@ -690,7 +688,6 @@
           <div class="card-header-flex">
             <div>
               <h2>Registrar Venta</h2>
-              <p class="muted">Despacho de mercancía a compradores con GeoUbicación automática y cálculo en USD.</p>
             </div>
           </div>
           <form id="form-venta">
@@ -730,7 +727,6 @@
                 <input type="text" id="vta-ubicacion" placeholder="Se registra automáticamente al generar venta" readonly />
               </div>
               <div class="field">
-                <label for="vta-time">Time (dd:mm:aaaa: hh:mm)</label>
                 <input type="text" id="vta-time" readonly />
               </div>
             </div>
@@ -809,7 +805,7 @@
           <div class="card-header-flex">
             <div>
               <h2>Mapa y Rutas Operativas</h2>
-              <p class="muted">Señale puntos o filas para ver datos, abra detalles o trace ruta GPS desde la ubicación satelital del mediador.</p>
+              <p class="muted">Señale puntos o filas para ver datos, abra detalles o trace ruta GPS desde su ubicación.</p>
             </div>
             <div class="field" style="min-width:210px;margin:0;">
               <label for="mapa-filtro-tipo">Capa principal</label>
@@ -969,14 +965,6 @@
             <div class="field">
               <label for="veh-modelo">Modelo</label>
               <input type="text" id="veh-modelo" />
-            </div>
-            <div class="field">
-              <label for="veh-poliza">Póliza</label>
-              <input type="text" id="veh-poliza" />
-            </div>
-            <div class="field">
-              <label for="veh-vencimiento">Vencimiento</label>
-              <input type="date" id="veh-vencimiento" />
             </div>
             <div class="field" style="display:flex;align-items:flex-end;">
               <button type="submit" class="btn-primary btn-block">Guardar Vehículo</button>
