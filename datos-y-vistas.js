@@ -1299,7 +1299,7 @@
 
   /**
    * Hoja: CHAT_MENSAJES
-   * Columnas: id_mensaje,fecha_hora,id_remitente,id_destinatario,mensaje,adjunto_url,leido
+   * Columnas: id_mensaje,fecha_hora,id_remitente,id_destinatario,mensaje,adjunto_,leido
    */
   global.cargarHojaChatMensajes = function cargarHojaChatMensajes(filasChat, opciones = {}) {
     const silenciar = Boolean(opciones.silencioso);
@@ -1315,9 +1315,9 @@
       if (!row || typeof row !== "object") return;
       const idMensaje = String(row.id_mensaje || row.id || "").trim();
       const textoRaw = String(row.mensaje || row.texto || "").trim();
-      const adjuntoUrl = String(row.adjunto_url || "").trim();
+      const adjunto = String(row.adjunto_ || "").trim();
 
-      if (!idMensaje && !textoRaw && !adjuntoUrl) return;
+      if (!idMensaje && !textoRaw && !adjunto) return;
 
       const remitenteId = String(row.id_remitente || row.remitenteId || "").trim();
       const destinatarioId = String(row.id_destinatario || row.destinatarioId || "").trim();
@@ -1343,7 +1343,7 @@
       if (!esPropio && destinatarioNombre && textoRaw && !textoRaw.startsWith("<")) {
         textoFinal = `<strong>${destinatarioNombre}:</strong> ${textoRaw}`;
       }
-      if (adjuntoUrl) {
+      if (adjunto) {
         const enlace = `<a href="${adjuntoUrl}" target="_blank" rel="noopener noreferrer">Ver adjunto</a>`;
         textoFinal = textoFinal ? `${textoFinal} · ${enlace}` : enlace;
       }
