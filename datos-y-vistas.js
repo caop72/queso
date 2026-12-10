@@ -1742,8 +1742,7 @@
     const datos = await respuesta.json();
     return global.aplicarEstadoDesdeSheets(datos);
   };
-
-  function pintarMercanciaEnTabla() {
+function pintarMercanciaEnTabla() {
     const tbody = document.getElementById("mercancia-tbody");
     if (!tbody) return;
 
@@ -1770,15 +1769,15 @@
         const id = String(item.id || `mrc-${idx + 1}`);
 
         return `
-          <tr>
+          <tr data-id="${id}">
             <td><strong>${nombre}</strong></td>
             <td>${uCompra}</td>
             <td>${uVenta}</td>
             <td>${fracc}</td>
-            <td>${id}</td>
             <td>
               <button type="button" class="check-pill-accion" data-id="${id}">Editar</button>
               <button type="button" class="check-pill-accion check-pill-borrar" data-id="${id}">Borrar</button>
+              <span class="mrc-id-oculto" data-id="${id}" style="display:none;">${id}</span>
             </td>
           </tr>
         `;
