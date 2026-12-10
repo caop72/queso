@@ -1604,8 +1604,10 @@
             <td>${uCompra}</td>
             <td>${uVenta}</td>
             <td>${fracc}</td>
-            <td>${id}</td>
-          </tr>
+            <td>${id}</td>            <td>
+              <button type="button" class="check-pill-accion" data-id="${id}">Editar</button>
+              <button type="button" class="check-pill-accion check-pill-borrar" data-id="${id}">Borrar</button>
+            </td>          </tr>
         `;
       })
       .join("");
