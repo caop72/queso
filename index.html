@@ -1013,11 +1013,6 @@
       </div>
       <form id="form-rubro">
         <div class="field" style="margin-bottom:12px;">
-          <label for="rubro-nombre">Nombre del Rubro</label>
-          <input type="text" id="rubro-nombre" required placeholder="Ej: Queso de Mano o Yuca" />
-        </div>
-
-        <div class="field" style="margin-bottom:12px;">
           <label for="rubro-nueva-unidad-compra">Tipo de Unidad en Compra (escrito por el productor, ej. Saco, Guacal)</label>
           <div class="inline-plus">
             <input type="text" id="rubro-nueva-unidad-compra" placeholder="Escriba unidad de compra y pulse + Agregar" />
@@ -1043,70 +1038,72 @@
   </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="datos-y-vistas.js?v=2"></script>
-  (function () {
-  "use strict";
+  <script>
+    (function () {
+      "use strict";
 
-  function mostrarSeccion(vistaId) {
-    if (!vistaId) return;
-    const vistas = Array.from(document.querySelectorAll("[id^='vista-']"));
-    vistas.forEach((sec) => {
-      const esActiva = sec.id === vistaId;
-      sec.classList.toggle("active", esActiva);
-      sec.classList.toggle("vista-activa", esActiva);
-      if (esActiva) {
-        sec.hidden = false;
-        if (getComputedStyle(sec).display === "none") {
-          sec.style.display = "block";
-        }
-      } else {
-        sec.style.display = "none";
-      }
-    });
+      function mostrarSeccion(vistaId) {
+        if (!vistaId) return;
+        const vistas = Array.from(document.querySelectorAll("[id^='vista-']"));
+        vistas.forEach((sec) => {
+          const esActiva = sec.id === vistaId;
+          sec.classList.toggle("active", esActiva);
+          sec.classList.toggle("vista-activa", esActiva);
+          if (esActiva) {
+            sec.hidden = false;
+            if (getComputedStyle(sec).display === "none") {
+              sec.style.display = "block";
+            }
+          } else {
+            sec.style.display = "none";
+          }
+        });
 
-    document.querySelectorAll(".nav-btn[data-vista]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-vista") === vistaId);
-    });
-  }
-
-  function abrirModalRubro() {
-    const modal =
-      document.getElementById("modal-rubro") ||
-      document.getElementById("modal-nuevo-rubro") ||
-      document.querySelector("[id*='modal'][id*='rubro']");
-    if (!modal) return;
-    modal.hidden = false;
-    modal.classList.add("open", "active", "show");
-    if (getComputedStyle(modal).display === "none") {
-      modal.style.display = "flex";
-    }
-  }
-
-  document.addEventListener("DOMContentLoaded", function () {
-    if (typeof window.pintarMercanciaEnTabla === "function") {
-      window.pintarMercanciaEnTabla();
-    }
-
-    document.addEventListener("click", function (ev) {
-      const nav = ev.target.closest(".nav-btn[data-vista]");
-      if (nav) {
-        const destino = nav.getAttribute("data-vista");
-        if (typeof window.cambiarVista === "function") {
-          window.cambiarVista(destino);
-        } else {
-          mostrarSeccion(destino);
-        }
-        return;
+        document.querySelectorAll(".nav-btn[data-vista]").forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-vista") === vistaId);
+        });
       }
 
-      if (ev.target.closest("#btn-add-rubro")) {
-        if (typeof window.abrirModalRubro === "function") {
-          window.abrirModalRubro();
-        } else {
-          abrirModalRubro();
+      function abrirModalRubro() {
+        const modal =
+          document.getElementById("modal-rubro") ||
+          document.getElementById("modal-nuevo-rubro") ||
+          document.querySelector("[id*='modal'][id*='rubro']");
+        if (!modal) return;
+        modal.hidden = false;
+        modal.classList.add("open", "active", "show");
+        if (getComputedStyle(modal).display === "none") {
+          modal.style.display = "flex";
         }
       }
-    });
-  });
-})();
+
+      document.addEventListener("DOMContentLoaded", function () {
+        if (typeof window.pintarMercanciaEnTabla === "function") {
+          window.pintarMercanciaEnTabla();
+        }
+
+        document.addEventListener("click", function (ev) {
+          const nav = ev.target.closest(".nav-btn[data-vista]");
+          if (nav) {
+            const destino = nav.getAttribute("data-vista");
+            if (typeof window.cambiarVista === "function") {
+              window.cambiarVista(destino);
+            } else {
+              mostrarSeccion(destino);
+            }
+            return;
+          }
+
+          if (ev.target.closest("#btn-add-rubro")) {
+            if (typeof window.abrirModalRubro === "function") {
+              window.abrirModalRubro();
+            } else {
+              abrirModalRubro();
+            }
+          }
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
