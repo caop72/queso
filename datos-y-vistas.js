@@ -1443,9 +1443,7 @@
     invocarRender("renderLogAuditoria");
     return entrada;
   };
-
-  // --------------------------------------------------------------------------
-  // 4. ORQUESTACIÓN CENTRAL: aplicarEstadoDesdeSheets Y sincronizarDesdeSheets
+// 4. ORQUESTACIÓN CENTRAL: aplicarEstadoDesdeSheets Y sincronizarDesdeSheets
   // --------------------------------------------------------------------------
   function extraerFilas(payload, clavesPosibles) {
     if (!payload || typeof payload !== "object") return null;
@@ -1457,13 +1455,144 @@
     return null;
   }
 
+  function _normalizarCoordDecimal(valor) {
+    if (valor === "" || valor === null || valor === undefined) return undefined;
+    const num = Number(String(valor).replace(",", ".").trim());
+    return Number.isFinite(num) ? num : undefined;
+  }
+
+  function _derivarClientesYProveedoresDesdeUsuarios(objetivoEstado) {
+    if (!objetivoEstado || typeof objetivoEstado !== "object") return;
+    const listaUsuarios = Array.isArray(objetivoEstado.usuarios) ? objetivoEstado.usuarios : [];
+    if (!listaUsuarios.length) return;
+
+    if (!Array.isArray(objetivoEstado.proveedores) || objetivoEstado.proveedores.length === 0) {
+      objetivoEstado.proveedores = listaUsuarios
+        .filter((u) => String(u.rol || "").trim().toLowerCase() === "productor")
+        .map((u) => ({
+          id: String(u.id_usuario || u.id || ""),
+          nombreTienda: String(u.nombre || u.nombreTienda || ""),
+          telefono: String(u.telefono || ""),
+          zona: String(u.zona || ""),
+          lat: _normalizarCoordDecimal(u.lat),
+          lng: _normalizarCoordDecimal(u.lng),
+          productos: []
+        }));
+    }
+
+    if (!Array.isArray(objetivoEstado.clientes) || objetivoEstado.clientes.length === 0) {
+      objetivoEstado.clientes = listaUsuarios
+        .filter((u) => String(u.rol || "").trim().toLowerCase() === "comprador")
+        .map((u) => ({
+          id: String(u.id_usuario || u.id || ""),
+          nombreApellidos: String(u.nombre || u.nombreApellidos || ""),
+          cedula: String(u.cedula || u.rif || ""),
+          telefono: String(u.telefono || ""),
+          ubicacion: String(u.zona || u.ubicacion || ""),
+          lat: _normalizarCoordDecimal(u.lat),
+          lng: _normalizarCoordDecimal(u.lng),
+          productos: []
+        }));
+    }
+  }
+
+  function _buscarTbodyPorTitulo(tituloRegex) {
+    const candidatos = [...document.querySelectorAll("h1, h2, h3, h4, h5, label, div, span, p")];
+    const heading = candidatos.find(
+      (el) => el.children.length === 0 && tituloRegex.test(String(el.textContent || "").trim())
+    );
+    if (!heading) return null;
+
+    let actual = heading.parentElement;
+    for (let nivel = 0; nivel < 6 && actual; nivel++) {
+      const tbodies = [...actual.querySelectorAll("tbody")].filter((tb) => tb.id !== "mercancia-tbody" && tb.id !== "deposito-tbody");
+      if (tbodies.length === 1) return tbodies[0];
+      if (tbodies.length > 1) return tbodies[0];
+      actual = actual.parentElement;
+    }
+    return null;
+  }
+
+  function pintarClientesEnTabla() {
+    const st = typeof state !== "undefined" ? state : (global.AppState || global.state);
+    if (!st) return;
+
+    const tbody =
+      document.getElementById("clientes-tbody") ||
+      _buscarTbodyPorTitulo(/^clientes registrados$/i);
+    if (!tbody) return;
+
+    const lista = Array.isArray(st.clientes) ? st.clientes : [];
+    tbody.innerHTML = lista
+      .map((c, idx) => {
+        const nombre = String(c.nombreApellidos || c.nombre || "").trim();
+        const cedula = String(c.cedula || c.rif || "—").trim() || "—";
+        const telefono = String(c.telefono || "—").trim() || "—";
+        const rubros = Array.isArray(c.productos) && c.productos.length > 0
+          ? c.productos.join(", ")
+          : (String(c.ubicacion || c.zona || "—").trim() || "—");
+        const id = String(c.id || `cli-${idx + 1}`);
+
+        return `
+          <tr>
+            <td><strong>${nombre}</strong></td>
+            <td>${cedula}</td>
+            <td>${telefono}</td>
+            <td>${rubros}</td>
+            <td>
+              <button type="button" class="check-pill-accion" data-id="${id}">Editar</button>
+              <button type="button" class="check-pill-accion check-pill-borrar" data-id="${id}">Borrar</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  function pintarProveedoresEnTabla() {
+    const st = typeof state !== "undefined" ? state : (global.AppState || global.state);
+    if (!st) return;
+
+    const tbody =
+      document.getElementById("proveedores-tbody") ||
+      _buscarTbodyPorTitulo(/^proveedores registrados$/i);
+    if (!tbody) return;
+
+    const lista = Array.isArray(st.proveedores) ? st.proveedores : [];
+    tbody.innerHTML = lista
+      .map((p, idx) => {
+        const nombre = String(p.nombreTienda || p.nombre || "").trim();
+        const telefono = String(p.telefono || "—").trim() || "—";
+        const rubros = Array.isArray(p.productos) && p.productos.length > 0
+          ? p.productos.join(", ")
+          : (String(p.zona || "—").trim() || "—");
+        const id = String(p.id || `prv-${idx + 1}`);
+
+        return `
+          <tr>
+            <td><strong>${nombre}</strong></td>
+            <td>${telefono}</td>
+            <td>${rubros}</td>
+            <td>${p.zona || "—"}</td>
+            <td>
+              <button type="button" class="check-pill-accion" data-id="${id}">Editar</button>
+              <button type="button" class="check-pill-accion check-pill-borrar" data-id="${id}">Borrar</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
   /**
    * Aplica un objeto/respuesta con filas de una o varias hojas sin sobreescribir
    * con vacíos y respetando el orden de dependencias.
    */
   global.aplicarEstadoDesdeSheets = function aplicarEstadoDesdeSheets(payload) {
     if (!payload || typeof payload !== "object") {
-      renderVistasOperativas();
+      if (typeof renderVistasOperativas === "function") renderVistasOperativas();
+      pintarClientesEnTabla();
+      pintarProveedoresEnTabla();
       return state;
     }
 
@@ -1510,38 +1639,74 @@
     ]);
 
     // Paso 1: entidades base
-    if (filasUsuarios) global.cargarHojaUsuarios(filasUsuarios, optsSilenciosas);
-    if (filasMercancia) global.cargarHojaMercancia(filasMercancia, optsSilenciosas);
-    if (filasProveedores) global.cargarHojaProveedores(filasProveedores, optsSilenciosas);
-    if (filasClientes) global.cargarHojaClientes(filasClientes, optsSilenciosas);
-    if (filasVehiculos) global.cargarHojaVehiculos(filasVehiculos, optsSilenciosas);
+    if (filasUsuarios && typeof global.cargarHojaUsuarios === "function") {
+      global.cargarHojaUsuarios(filasUsuarios, optsSilenciosas);
+    }
+    if (filasMercancia && typeof global.cargarHojaMercancia === "function") {
+      global.cargarHojaMercancia(filasMercancia, optsSilenciosas);
+    }
+    if (filasProveedores && typeof global.cargarHojaProveedores === "function") {
+      global.cargarHojaProveedores(filasProveedores, optsSilenciosas);
+    }
+    if (filasClientes && typeof global.cargarHojaClientes === "function") {
+      global.cargarHojaClientes(filasClientes, optsSilenciosas);
+    }
+    if (filasVehiculos && typeof global.cargarHojaVehiculos === "function") {
+      global.cargarHojaVehiculos(filasVehiculos, optsSilenciosas);
+    }
+
+    // Derivar proveedores y clientes desde usuarios si no vinieron poblados aparte
+    const stActual = typeof state !== "undefined" ? state : (global.AppState || global.state);
+    _derivarClientesYProveedoresDesdeUsuarios(stActual);
 
     // Paso 2: operaciones y movimientos
-    if (filasCompras) global.cargarHojaCompras(filasCompras, optsSilenciosas);
-    if (filasVentas) global.cargarHojaVentas(filasVentas, optsSilenciosas);
-    if (filasAbonos) global.cargarHojaAbonos(filasAbonos, optsSilenciosas);
-    if (filasGastos) global.cargarHojaGastos(filasGastos, optsSilenciosas);
-    if (filasMermas) global.cargarHojaMermas(filasMermas, optsSilenciosas);
-    if (filasOfertasPedidos) global.cargarHojaOfertasPedidos(filasOfertasPedidos, optsSilenciosas);
-    if (filasReclamos) global.cargarHojaReclamos(filasReclamos, optsSilenciosas);
-    if (filasQuejasReclamos) {
+    if (filasCompras && typeof global.cargarHojaCompras === "function") {
+      global.cargarHojaCompras(filasCompras, optsSilenciosas);
+    }
+    if (filasVentas && typeof global.cargarHojaVentas === "function") {
+      global.cargarHojaVentas(filasVentas, optsSilenciosas);
+    }
+    if (filasAbonos && typeof global.cargarHojaAbonos === "function") {
+      global.cargarHojaAbonos(filasAbonos, optsSilenciosas);
+    }
+    if (filasGastos && typeof global.cargarHojaGastos === "function") {
+      global.cargarHojaGastos(filasGastos, optsSilenciosas);
+    }
+    if (filasMermas && typeof global.cargarHojaMermas === "function") {
+      global.cargarHojaMermas(filasMermas, optsSilenciosas);
+    }
+    if (filasOfertasPedidos && typeof global.cargarHojaOfertasPedidos === "function") {
+      global.cargarHojaOfertasPedidos(filasOfertasPedidos, optsSilenciosas);
+    }
+    if (filasReclamos && typeof global.cargarHojaReclamos === "function") {
+      global.cargarHojaReclamos(filasReclamos, optsSilenciosas);
+    }
+    if (filasQuejasReclamos && typeof global.cargarHojaQuejasReclamos === "function") {
       global.cargarHojaQuejasReclamos(filasQuejasReclamos, optsSilenciosas);
     }
-    if (filasIncidentesVehiculos) {
+    if (filasIncidentesVehiculos && typeof global.cargarHojaIncidentesVehiculos === "function") {
       global.cargarHojaIncidentesVehiculos(filasIncidentesVehiculos, optsSilenciosas);
     }
 
     // Paso 3: comunicación y auditoría
-    if (filasMensajes) global.cargarHojaMensajes(filasMensajes, optsSilenciosas);
-    if (filasChatMensajes) global.cargarHojaChatMensajes(filasChatMensajes, optsSilenciosas);
-    if (filasLogAuditoria) global.cargarHojaLogAuditoria(filasLogAuditoria, optsSilenciosas);
+    if (filasMensajes && typeof global.cargarHojaMensajes === "function") {
+      global.cargarHojaMensajes(filasMensajes, optsSilenciosas);
+    }
+    if (filasChatMensajes && typeof global.cargarHojaChatMensajes === "function") {
+      global.cargarHojaChatMensajes(filasChatMensajes, optsSilenciosas);
+    }
+    if (filasLogAuditoria && typeof global.cargarHojaLogAuditoria === "function") {
+      global.cargarHojaLogAuditoria(filasLogAuditoria, optsSilenciosas);
+    }
 
-    saveState();
-    renderVistasOperativas();
+    if (typeof saveState === "function") saveState();
+    if (typeof renderVistasOperativas === "function") renderVistasOperativas();
+    pintarClientesEnTabla();
+    pintarProveedoresEnTabla();
     return state;
   };
 
-const SHEETS_ENDPOINT_POR_DEFECTO =
+  const SHEETS_ENDPOINT_POR_DEFECTO =
     "https://script.google.com/macros/s/AKfycbxjVyma7PX1WTBxufZ2b1k4Lia2bKkOQpR4z2tkpESXSWp9AbL-_qBg689uJLSdZ0Oz/exec";
 
   /**
@@ -1560,7 +1725,9 @@ const SHEETS_ENDPOINT_POR_DEFECTO =
       SHEETS_ENDPOINT_POR_DEFECTO;
 
     if (!endpoint) {
-      renderVistasOperativas();
+      if (typeof renderVistasOperativas === "function") renderVistasOperativas();
+      pintarClientesEnTabla();
+      pintarProveedoresEnTabla();
       return state;
     }
 
@@ -1673,4 +1840,12 @@ const SHEETS_ENDPOINT_POR_DEFECTO =
   };
 
   global.pintarMercanciaEnTabla = pintarMercanciaEnTabla;
+  global.pintarClientesEnTabla = pintarClientesEnTabla;
+  global.pintarProveedoresEnTabla = pintarProveedoresEnTabla;
+  if (typeof global.renderClientes !== "function") {
+    global.renderClientes = pintarClientesEnTabla;
+  }
+  if (typeof global.renderProveedores !== "function") {
+    global.renderProveedores = pintarProveedoresEnTabla;
+  }
 })(window);
