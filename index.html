@@ -1059,6 +1059,37 @@
   <script src="datos-y-vistas.js?v=2"></script>
   <script>
 document.addEventListener("DOMContentLoaded", function () {
+  var CLAVE_ESTADO = "LA_QUESERA_APP_STATE_V1";
+  var AppState = window.AppState = window.AppState || {};
+  AppState.inventario = Array.isArray(AppState.inventario) ? AppState.inventario : [];
+
+  var rubroEditandoId = null;
+  var unidadesCompra = [];
+  var unidadesVenta = [];
+
+  function guardarEstado() {
+    try {
+      localStorage.setItem(CLAVE_ESTADO, JSON.stringify(AppState));
+    } catch (e) {
+      console.warn("No se pudo guardar el estado:", e);
+    }
+  }
+
+  function uid(prefijo) {
+    return (prefijo || "id") + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+  }
+
+  function escapar(texto) {
+    return String(texto == null ? "" : texto)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // --------------------------------------------------------------------------
+  // Navegación
+  // --------------------------------------------------------------------------
   var botonesNav = document.querySelectorAll(".nav-btn[data-vista]");
   var vistas = document.querySelectorAll(".vista");
   var titulo = document.getElementById("topbar-titulo-vista");
@@ -1084,15 +1115,67 @@ document.addEventListener("DOMContentLoaded", function () {
       if (titulo) {
         titulo.textContent = btn.textContent.trim();
       }
+
+      if (destino === "vista-mapa" && window.L && !window.__mapaIniciado) {
+        window.__mapaIniciado = true;
+        var contenedor = document.getElementById("map");
+        if (contenedor) {
+          var mapa = L.map("map").setView([10.344, -67.043], 11);
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: "© OpenStreetMap"
+          }).addTo(mapa);
+        }
+      }
     });
   });
 
-  function abrirModalRubro() {
+  var btnMenu = document.getElementById("btn-menu-toggle");
+  if (btnMenu) {
+    btnMenu.addEventListener("click", function () {
+      var sidebar = document.getElementById("sidebar-nav");
+      if (sidebar) {
+        sidebar.style.display = sidebar.style.display === "none" ? "" : "none";
+      }
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Modal de rubro
+  // --------------------------------------------------------------------------
+  function abrirModalRubro(id) {
     var modal = document.getElementById("modal-rubro");
-    if (modal) {
-      modal.classList.add("open");
-      modal.setAttribute("aria-hidden", "false");
+    if (!modal) return;
+
+    rubroEditandoId = id || null;
+    unidadesCompra = [];
+    unidadesVenta = [];
+
+    var form = document.getElementById("form-rubro");
+    if (form) form.reset();
+
+    var tituloModal = document.getElementById("modal-rubro-titulo");
+
+    if (id) {
+      var rubro = AppState.inventario.find(function (r) {
+        return String(r.id) === String(id);
+      });
+
+      if (rubro) {
+        document.getElementById("rubro-nombre").value = rubro.nombre || "";
+        unidadesCompra = Array.isArray(rubro.unidadesCompra) ? rubro.unidadesCompra.slice() : [];
+        unidadesVenta = Array.isArray(rubro.unidadesVenta) ? rubro.unidadesVenta.slice() : [];
+        if (tituloModal) tituloModal.textContent = "Editar Rubro";
+      }
+    } else if (tituloModal) {
+      tituloModal.textContent = "Nuevo Rubro";
     }
+
+    pintarChecks("rubro-checks-compra", unidadesCompra, "compra");
+    pintarChecks("rubro-checks-venta", unidadesVenta, "venta");
+
+    modal.classList.add("open");
+    modal.setAttribute("aria-hidden", "false");
   }
 
   function cerrarModalRubro() {
@@ -1106,7 +1189,9 @@ document.addEventListener("DOMContentLoaded", function () {
   ["btn-add-rubro", "btn-prov-add-rubro", "btn-cli-add-rubro", "btn-cmp-add-rubro"].forEach(function (id) {
     var boton = document.getElementById(id);
     if (boton) {
-      boton.addEventListener("click", abrirModalRubro);
+      boton.addEventListener("click", function () {
+        abrirModalRubro(null);
+      });
     }
   });
 
@@ -1129,6 +1214,185 @@ document.addEventListener("DOMContentLoaded", function () {
       cerrarModalRubro();
     }
   });
+
+  // --------------------------------------------------------------------------
+  // Unidades de compra y venta
+  // --------------------------------------------------------------------------
+  function pintarChecks(contenedorId, lista, tipo) {
+    var contenedor = document.getElementById(contenedorId);
+    if (!contenedor) return;
+
+    contenedor.innerHTML = lista.map(function (unidad) {
+      return (
+        '<label class="check-pill">' +
+        '<input type="checkbox" value="' + escapar(unidad) + '" data-tipo="' + tipo + '" checked /> ' +
+        escapar(unidad) +
+        "</label>"
+      );
+    }).join("");
+  }
+
+  function agregarUnidad(inputId, lista, contenedorId, tipo) {
+    var input = document.getElementById(inputId);
+    if (!input) return;
+
+    var valor = input.value.trim();
+    if (!valor) return;
+
+    var existe = lista.some(function (u) {
+      return u.toLowerCase() === valor.toLowerCase();
+    });
+
+    if (!existe) {
+      lista.push(valor);
+    }
+
+    pintarChecks(contenedorId, lista, tipo);
+    input.value = "";
+    input.focus();
+  }
+
+  var btnAgregarCompra = document.getElementById("btn-agregar-unidad-compra");
+  if (btnAgregarCompra) {
+    btnAgregarCompra.addEventListener("click", function () {
+      agregarUnidad("rubro-nueva-unidad-compra", unidadesCompra, "rubro-checks-compra", "compra");
+    });
+  }
+
+  var btnAgregarVenta = document.getElementById("btn-agregar-unidad-venta");
+  if (btnAgregarVenta) {
+    btnAgregarVenta.addEventListener("click", function () {
+      agregarUnidad("rubro-nueva-unidad-venta", unidadesVenta, "rubro-checks-venta", "venta");
+    });
+  }
+
+  function enterAgregaUnidad(inputId, botonId) {
+    var input = document.getElementById(inputId);
+    var boton = document.getElementById(botonId);
+    if (!input || !boton) return;
+
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        boton.click();
+      }
+    });
+  }
+
+  enterAgregaUnidad("rubro-nueva-unidad-compra", "btn-agregar-unidad-compra");
+  enterAgregaUnidad("rubro-nueva-unidad-venta", "btn-agregar-unidad-venta");
+
+  function unidadesMarcadas(contenedorId) {
+    var contenedor = document.getElementById(contenedorId);
+    if (!contenedor) return [];
+
+    return Array.prototype.slice
+      .call(contenedor.querySelectorAll('input[type="checkbox"]:checked'))
+      .map(function (c) {
+        return c.value;
+      });
+  }
+
+  // --------------------------------------------------------------------------
+  // Guardar rubro
+  // --------------------------------------------------------------------------
+  var formRubro = document.getElementById("form-rubro");
+  if (formRubro) {
+    formRubro.addEventListener("submit", function (e) {
+      e.preventDefault();
+
+      var nombreInput = document.getElementById("rubro-nombre");
+      var nombre = nombreInput ? nombreInput.value.trim() : "";
+
+      if (!nombre) {
+        alert("Escriba el nombre del rubro.");
+        return;
+      }
+
+      var compraSeleccionadas = unidadesMarcadas("rubro-checks-compra");
+      var ventaSeleccionadas = unidadesMarcadas("rubro-checks-venta");
+
+      if (compraSeleccionadas.length === 0) {
+        compraSeleccionadas = ["Saco"];
+      }
+      if (ventaSeleccionadas.length === 0) {
+        ventaSeleccionadas = ["Kg"];
+      }
+
+      var existente = rubroEditandoId
+        ? AppState.inventario.find(function (r) {
+            return String(r.id) === String(rubroEditandoId);
+          })
+        : AppState.inventario.find(function (r) {
+            return String(r.nombre || "").trim().toLowerCase() === nombre.toLowerCase();
+          });
+
+      var datos = {
+        id: existente ? existente.id : uid("mrc"),
+        nombre: nombre,
+        unidadesCompra: compraSeleccionadas,
+        unidadesVenta: ventaSeleccionadas,
+        permiteDetallado: true,
+        actualizadoEn: new Date().toISOString().slice(0, 10)
+      };
+
+      if (existente) {
+        Object.assign(existente, datos);
+      } else {
+        AppState.inventario.push(datos);
+      }
+
+      guardarEstado();
+
+      if (typeof window.renderInventario === "function") {
+        window.renderInventario();
+      }
+      if (typeof window.renderDeposito === "function") {
+        window.renderDeposito();
+      }
+
+      rubroEditandoId = null;
+      unidadesCompra = [];
+      unidadesVenta = [];
+      formRubro.reset();
+      cerrarModalRubro();
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Acciones de la tabla de mercancía
+  // --------------------------------------------------------------------------
+  var tbodyMercancia = document.getElementById("mercancia-tbody");
+  if (tbodyMercancia) {
+    tbodyMercancia.addEventListener("click", function (e) {
+      var boton = e.target.closest(".check-pill-accion");
+      if (!boton) return;
+
+      var id = boton.getAttribute("data-id");
+      if (!id) return;
+
+      if (boton.classList.contains("check-pill-borrar")) {
+        var confirmar = confirm("¿Eliminar este rubro del catálogo?");
+        if (!confirmar) return;
+
+        AppState.inventario = AppState.inventario.filter(function (r) {
+          return String(r.id) !== String(id);
+        });
+
+        guardarEstado();
+
+        if (typeof window.renderInventario === "function") {
+          window.renderInventario();
+        }
+        if (typeof window.renderDeposito === "function") {
+          window.renderDeposito();
+        }
+        return;
+      }
+
+      abrirModalRubro(id);
+    });
+  }
 });
 </script>
 </body>
